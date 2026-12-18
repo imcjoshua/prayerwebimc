@@ -115,20 +115,17 @@ const UI = {
         loginBtn.addEventListener('click', async (e) => {
             e.preventDefault();
             console.log("Login button clicked");
-            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
             googleProvider.setCustomParameters({ prompt: 'select_account' });
             
             try {
-                if (isMobile) {
-                    await auth.signInWithRedirect(googleProvider);
-                } else {
-                    await auth.signInWithPopup(googleProvider);
-                }
+                await auth.signInWithPopup(googleProvider);
             } catch (error) {
                 console.error("Login error:", error);
                 if (error.code === 'auth/popup-blocked') {
-                    auth.signInWithRedirect(googleProvider);
-                } else if (error.code !== 'auth/cancelled-popup-request') {
+                    await auth.signInWithRedirect(googleProvider);
+                } else if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+                    // 사용자가 팝업을 닫거나 취소한 경우 알림을 띄우지 않음
+                } else {
                     alert("로그인 중 오류가 발생했습니다: " + error.message);
                 }
             }

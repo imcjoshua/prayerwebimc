@@ -12,6 +12,7 @@
         <nav class="top-nav">
             <div class="nav-brand" id="go-home">PRAYER WEB</div>
             <div class="nav-actions">
+                <button id="btn-add-prayer" class="nav-btn primary add-prayer-btn" type="button" title="새 기도 제목 등록">+ 새 기도</button>
                 <div id="auth-section" class="auth-section">
                     <button id="btn-login" class="nav-btn primary">GOOGLE LOGIN</button>
                     <div id="user-profile" class="user-profile hidden">
@@ -44,28 +45,30 @@
     <template id="home-view">
         <div class="console-home">
             <header class="console-header">
-                <h2>우리의 기도가 멈추지 않도록 with PRAYER WEB </h2>
-                <p>구하라 그리하면 너희에게 주실 것이요 찾으라 그리하면 찾아낼 것이요 <br>문을 두드리라 그리하면 너희에게 열릴 것이니 (마7:7)</p>
+                <h2>우리의 기도가 멈추지 않도록 <span>with PRAYER WEB</span></h2>
+                <p>구하라 그리하면 너희에게 주실 것이요 찾으라 그리하면 찾아낼 것이요 문을 두드리라 그리하면 너희에게 열릴 것이니 (마7:7)</p>
             </header>
 
-            <div class="mode-selector single-action">
-                <button class="mode-btn primary-action" id="btn-add-prayer">
-                    <span class="code-tag">NEW PRAYER</span>
-                    <h3>새로운 기도 제목 등록하기</h3>
-                    <p>지금 간절한 기도나 올해의 기도 계획을 등록하고 관리하세요.</p>
-                </button>
-            </div>
-
-            <!-- 인라인 등록 폼 영역 -->
+            <!-- 인라인 등록 폼 영역 (열리면 전체 너비) -->
             <div id="inline-form-container" class="inline-form-card hidden">
                 <!-- 동적으로 폼이 주입됩니다 -->
             </div>
 
             <!-- 로그인 시 나타날 리스트 영역 -->
-            <div id="home-list-section" class="list-container hidden">
-                <div class="list-header">
-                    <h2>나의 기도 목록</h2>
+            <div id="home-list-section" class="list-container">
+                <div id="prayer-summary" class="summary-bar hidden">
+                    <span class="summary-item" id="summary-today">오늘 기도 0 / 0</span>
+                    <span class="summary-item" id="summary-streak">🔥 0일 연속</span>
+                    <span class="summary-item" id="summary-answered">응답 0건</span>
                 </div>
+
+                <div id="filter-tabs" class="filter-tabs hidden" role="tablist" aria-label="기도 분류">
+                    <button type="button" class="filter-tab active" data-filter="all">전체</button>
+                    <button type="button" class="filter-tab" data-filter="annual">올해의 기도</button>
+                    <button type="button" class="filter-tab" data-filter="urgent">수시 기도</button>
+                    <button type="button" class="filter-tab" data-filter="answered">응답·간증</button>
+                </div>
+
                 <div id="home-prayer-list" class="prayer-list">
                     <!-- 리스트 아이템이 여기에 렌더링됩니다 -->
                 </div>

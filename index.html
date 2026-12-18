@@ -44,27 +44,27 @@
     <template id="home-view">
         <div class="console-home">
             <header class="console-header">
-                <h2>우리의 기도가 멈추지 않도록 with PRAYER WEB <h2>
+                <h2>우리의 기도가 멈추지 않도록 with PRAYER WEB </h2>
                 <p>구하라 그리하면 너희에게 주실 것이요 찾으라 그리하면 찾아낼 것이요 <br>문을 두드리라 그리하면 너희에게 열릴 것이니 (마7:7)</p>
             </header>
 
-            <div class="mode-selector">
-                <button class="mode-btn urgent" id="btn-urgent">
-                    <span class="code-tag">Focused Prayer</span>
-                    <h3>지금 간절한 기도제목</h3>
-                    <p>기도시간을 알람등록하고, 기도제목을 공유할 수 있습니다. </p>
+            <div class="mode-selector single-action">
+                <button class="mode-btn primary-action" id="btn-add-prayer">
+                    <span class="code-tag">NEW PRAYER</span>
+                    <h3>새로운 기도 제목 등록하기</h3>
+                    <p>지금 간절한 기도나 올해의 기도 계획을 등록하고 관리하세요.</p>
                 </button>
-                <button class="mode-btn annual" id="btn-annual">
-                    <span class="code-tag">Yearly Prayer</span>
-                    <h3>올해의 기도제목</h3>
-                    <p>지난 삶의 기도제목과 응답을 기록하고, 앞으로의 기도계획을 세우세요.</p>
-                </button>
+            </div>
+
+            <!-- 인라인 등록 폼 영역 -->
+            <div id="inline-form-container" class="inline-form-card hidden">
+                <!-- 동적으로 폼이 주입됩니다 -->
             </div>
 
             <!-- 로그인 시 나타날 리스트 영역 -->
             <div id="home-list-section" class="list-container hidden">
-                <div class="list-header" style="margin: 3rem 0 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
-                    <h2 style="font-size: 1.5rem; font-weight: 700;">나의 기도 목록</h2>
+                <div class="list-header">
+                    <h2>나의 기도 목록</h2>
                 </div>
                 <div id="home-prayer-list" class="prayer-list">
                     <!-- 리스트 아이템이 여기에 렌더링됩니다 -->

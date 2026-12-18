@@ -1,0 +1,16 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "GEMINI.md",
+      "blueprint.md",
+      "README.md",
+      "package.json",
+      "package-lock.json",
+      "firebase-debug.log"
+    ]
+  }
+}

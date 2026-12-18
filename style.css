@@ -9,16 +9,24 @@
     --urgent: #ef4444;
     --annual: #0ea5e9;
     --success: #10b981;
-    --mono: 'JetBrains Mono', 'Menlo', 'Monaco', 'Courier New', monospace;
+    
+    /* 3 Unified Font Sizes */
+    --fs-lg: 1.25rem;  /* Largest: Header title */
+    --fs-md: 1.05rem;  /* Medium: Section titles, labels */
+    --fs-sm: 0.85rem;  /* Smallest: Descriptions, body, buttons, badges */
+
+    /* Unified Font Family (Gothic/Sans-serif) */
+    --font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
 }
 
 body {
-    font-family: 'Pretendard', -apple-system, sans-serif;
+    font-family: var(--font-family);
     margin: 0;
     padding: 0;
     background-color: var(--bg);
     color: var(--text-main);
-    line-height: 1.2;
+    line-height: 1.4; /* Slightly increased for better readability */
+    font-size: var(--fs-sm); /* Default base size */
 }
 
 #app {
@@ -26,12 +34,12 @@ body {
     margin: 0 auto;
 }
 
-/* 네비게이션 - 깔끔한 바 형태 */
+/* 네비게이션 */
 .top-nav {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0.5rem 1.5rem;
+    padding: 0.7rem 1.5rem;
     border-bottom: 1px solid var(--border);
     background: white;
     position: sticky;
@@ -40,21 +48,21 @@ body {
 }
 
 .nav-brand {
-    font-family: var(--mono);
     font-weight: 800;
-    font-size: 0.9rem;
+    font-size: var(--fs-md);
     color: var(--primary);
+    letter-spacing: -0.02em;
 }
 
 .nav-btn {
-    font-family: var(--mono);
     background: var(--text-main);
     color: white;
     border: none;
-    padding: 0.4rem 0.8rem;
-    font-size: 0.7rem;
+    padding: 0.5rem 1rem;
+    font-size: var(--fs-sm);
     cursor: pointer;
-    border-radius: 2px;
+    border-radius: 4px;
+    font-weight: 600;
 }
 
 .user-profile {
@@ -64,142 +72,329 @@ body {
 }
 
 .profile-img {
-    width: 24px;
-    height: 24px;
-    border-radius: 2px;
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
     border: 1px solid var(--border);
 }
 
-/* 홈 레이아웃 - 여백 최소화 */
+/* 홈 레이아웃 */
 .console-home {
-    padding: 2rem 1.5rem;
+    padding: 2.5rem 1.5rem;
 }
 
 .console-header {
     text-align: left;
-    margin-bottom: 2rem;
-    border-left: 4px solid var(--primary);
-    padding-left: 1rem;
+    margin-bottom: 2.5rem;
+    border-left: 5px solid var(--primary);
+    padding-left: 1.2rem;
 }
 
 .console-header h2 {
-    font-family: var(--mono);
-    font-size: 1.2rem;
-    margin: 0 0 0.5rem 0;
+    font-size: var(--fs-lg); /* Largest */
+    margin: 0 0 0.6rem 0;
+    font-weight: 800;
+    letter-spacing: -0.03em;
 }
 
 .console-header p {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm); /* Smallest */
     color: var(--text-muted);
 }
 
-.mode-selector {
+.mode-selector.single-action {
     display: flex;
+    justify-content: center;
+    margin-bottom: 2rem;
+}
+
+.mode-btn.primary-action {
+    width: 100%;
+    max-width: 600px;
+    background: var(--bg-soft);
+    border: 2px solid var(--primary);
+    text-align: center;
+    padding: 2rem;
+    transition: all 0.3s ease;
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
     gap: 0.5rem;
-    margin-bottom: 2.5rem;
+}
+
+.mode-btn.primary-action:hover {
+    background: var(--primary);
+    transform: translateY(-4px);
+    box-shadow: 0 8px 24px rgba(78, 110, 242, 0.2);
+}
+
+.mode-btn.primary-action:hover * {
+    color: white !important;
 }
 
 .mode-btn {
     flex: 1;
     background: white;
     border: 1px solid var(--border);
-    padding: 1.2rem;
+    padding: 0.8rem 1.0rem;
     text-align: left;
     cursor: pointer;
-    border-radius: 2px;
-    transition: all 0.15s;
+    border-radius: 6px;
+    transition: all 0.2s;
+}
+
+/* Prayer Type Selector Styles */
+.type-toggle-group {
+    display: flex;
+    gap: 0.5rem;
+    background: var(--bg-soft);
+    padding: 0.4rem;
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+    border: 1px solid var(--border);
+}
+
+.type-toggle-btn {
+    flex: 1;
+    padding: 0.8rem;
+    border: none;
+    background: transparent;
+    border-radius: 8px;
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    color: var(--text-muted);
+}
+
+.type-toggle-btn.active {
+    background: white;
+    color: var(--primary);
+    box-shadow: var(--shadow-sm);
+}
+
+.type-toggle-btn.active.urgent {
+    color: var(--urgent);
+}
+
+/* 인앱 브라우저 안내 오버레이 */
+.inapp-notice {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.85);
+    z-index: 9999;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 2rem;
+}
+
+.inapp-notice h2 {
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+}
+
+.inapp-notice p {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin-bottom: 2rem;
+    opacity: 0.9;
+}
+
+.inapp-notice .highlight {
+    color: var(--primary);
+    font-weight: 800;
 }
 
 .mode-btn:hover {
-    border-color: var(--text-main);
+    border-color: var(--primary);
     background: var(--sub-bg);
+    transform: translateY(-2px);
 }
 
 .code-tag {
-    font-family: var(--mono);
-    font-size: 0.6rem;
-    color: var(--text-muted);
-    margin-bottom: 0.5rem;
+    font-size: var(--fs-sm); /* Smallest */
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 0.6rem;
     display: block;
+    text-transform: uppercase;
 }
 
 .mode-btn h3 {
-    font-size: 0.95rem;
-    margin: 0 0 0.3rem 0;
+    font-size: var(--fs-md); /* Medium */
+    margin: 0 0 0.5rem 0;
     font-weight: 700;
 }
 
 .mode-btn p {
-    font-size: 0.8rem;
+    font-size: var(--fs-sm); /* Smallest */
     color: var(--text-muted);
 }
 
-/* 리스트 스타일 - 테이블/로그 형태 */
-.list-container {
-    border-top: 1px solid var(--border);
-    padding-top: 1.5rem;
-}
-
-.list-header h2 {
-    font-family: var(--mono);
-    font-size: 1rem;
-    margin-bottom: 1rem;
-    color: var(--text-main);
-}
-
-.prayer-list {
-    display: flex;
-    flex-direction: column;
-}
-
-.prayer-item {
-    border-bottom: 1px solid var(--border);
-    padding: 0.75rem 0.5rem;
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    gap: 1rem;
-    align-items: start;
-    transition: background 0.1s;
-}
-
-.prayer-item:hover {
+/* 인라인 등록 폼 카드 */
+.inline-form-card {
+    border: 2px solid var(--primary);
     background: var(--sub-bg);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
+    animation: slideDown 0.3s ease-out;
 }
 
-.p-header {
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.inline-form-card h3 {
+    font-size: var(--fs-md);
+    margin-top: 0;
+    margin-bottom: 1.2rem;
+    color: var(--primary);
     display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    min-width: 80px;
+    justify-content: space-between;
+    align-items: center;
 }
 
-.p-content {
+.header-actions {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.header-action-btn {
+    background: var(--primary);
+    color: white;
+    border: none;
+    padding: 0.4rem 0.8rem;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+    border-radius: 4px;
+    font-weight: 700;
+    transition: background 0.2s;
+}
+
+.header-action-btn:hover {
+    filter: brightness(1.1);
+}
+
+.header-action-btn.cancel {
+    background: var(--text-muted);
+}
+
+.inline-form-card form {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.2rem;
+}
+
+.form-row-three {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: 1rem;
+}
+
+.inline-form-card .full-row {
+    grid-column: auto;
+}
+
+.inline-form-card .input-group {
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
 }
 
-.p-title {
-    font-size: 0.95rem;
-    font-weight: 600;
-    margin: 0;
-    color: var(--text-main);
+/* 기존 스타일 유지 및 수정 */
+.inline-form-card input, 
+.inline-form-card textarea, 
+.inline-form-card select {
+    padding: 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: var(--font-family);
+    font-size: var(--fs-sm);
+    width: 100%;
+    box-sizing: border-box;
 }
 
-.p-cycle {
-    font-family: var(--mono);
-    font-size: 0.75rem;
+/* 모바일 최적화 */
+@media (max-width: 600px) {
+    .form-row-three {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+/* 리스트 스타일 */
+.list-container {
+    border-top: 1px solid var(--border);
+    padding-top: 2rem;
+}
+
+.list-header h2 {
+    font-size: var(--fs-md); /* Medium */
+    margin-bottom: 1.2rem;
+    color: var(--text-main);
+    font-weight: 700;
+}
+
+.prayer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+}
+
+.prayer-item {
+    border: 1px solid var(--border);
+    background: white;
+    border-radius: 8px;
+    padding: 0.6rem 1rem;
+    transition: all 0.15s;
+}
+
+.prayer-item:hover {
+    border-color: var(--primary);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+}
+
+.p-main-content {
+    width: 100%;
+}
+
+.txt-action-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font-family: var(--font-family);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: color 0.2s;
+}
+
+.txt-action-btn:hover {
+    color: var(--primary);
 }
 
 .badge {
-    font-family: var(--mono);
-    font-size: 0.65rem;
-    padding: 0.15rem 0.4rem;
-    border-radius: 2px;
+    font-size: 0.75rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
     font-weight: 700;
     display: inline-block;
     text-align: center;
+    text-transform: uppercase;
 }
 
 .badge.urgent { background: #fee2e2; color: #b91c1c; }
@@ -207,33 +402,15 @@ body {
 .badge.success { background: #dcfce7; color: #15803d; }
 
 .p-answer-box {
-    font-size: 0.85rem;
+    font-size: var(--fs-sm);
     background: #f0fdf4;
-    padding: 0.6rem;
-    border-left: 2px solid var(--success);
-    margin-top: 0.2rem;
+    padding: 1rem;
+    border-left: 4px solid var(--success);
+    margin-top: 1rem;
     color: #166534;
+    border-radius: 0 6px 6px 0;
 }
 
-.p-actions {
-    display: flex;
-    gap: 0.3rem;
-}
-
-.action-btn {
-    font-family: var(--mono);
-    font-size: 0.65rem;
-    padding: 0.3rem 0.5rem;
-    background: white;
-    border: 1px solid var(--border);
-    cursor: pointer;
-    border-radius: 2px;
-}
-
-.action-btn:hover {
-    background: var(--text-main);
-    color: white;
-}
 
 /* 모바일 최적화 */
 @media (max-width: 600px) {
@@ -242,37 +419,56 @@ body {
     }
     .prayer-item {
         grid-template-columns: 1fr;
-        gap: 0.5rem;
+        gap: 0.8rem;
     }
     .p-actions {
         justify-content: flex-end;
     }
 }
 
-/* 모달 - Sharp 스타일 */
+/* 모달 */
 .modal-window {
     background: white;
-    border: 1px solid var(--text-main);
-    box-shadow: 6px 6px 0 rgba(0,0,0,0.1);
-    border-radius: 0;
+    border: none;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+    border-radius: 12px;
+    overflow: hidden;
 }
 
 .modal-header {
     background: var(--text-main);
     color: white;
-    padding: 0.6rem 1rem;
+    padding: 1rem 1.5rem;
 }
 
 .modal-id {
-    font-family: var(--mono);
-    font-size: 0.7rem;
+    font-size: var(--fs-md); /* Medium */
+    font-weight: 700;
+}
+
+.modal-body {
+    padding: 1.5rem;
+}
+
+.form-group label {
+    font-size: var(--fs-sm); /* Smallest */
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+    display: block;
+}
+
+.form-group input, .form-group textarea, .form-group select {
+    font-family: var(--font-family);
+    font-size: var(--fs-sm); /* Smallest */
+    border-radius: 6px;
+    padding: 0.6rem;
 }
 
 .submit-btn {
-    font-family: var(--mono);
-    border-radius: 0;
+    border-radius: 6px;
     padding: 0.8rem;
-    font-size: 0.85rem;
+    font-size: var(--fs-md); /* Medium */
+    font-weight: 700;
 }
 
 .hidden { display: none !important; }

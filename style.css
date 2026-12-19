@@ -909,6 +909,208 @@ body {
     font-weight: 800;
 }
 
+/* 로그인 전(로그아웃 상태) 인트로 */
+.intro-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0.15rem 0 0.6rem;
+}
+
+.intro-hero-wrap {
+    width: 100%;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #f4efe4;
+    box-shadow: 0 8px 22px rgba(30, 58, 95, 0.12);
+}
+
+.intro-hero-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 220px;
+    object-fit: cover;
+    object-position: center 62%;
+}
+
+.intro-hero-copy {
+    text-align: center;
+    padding: 0 0.15rem;
+}
+
+.intro-eyebrow {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    padding: 0.2rem 0.6rem;
+    margin-bottom: 0.45rem;
+}
+
+.intro-title {
+    margin: 0 0 0.5rem;
+    font-size: 1.28rem;
+    font-weight: 800;
+    line-height: 1.42;
+    letter-spacing: -0.02em;
+    color: var(--text-main);
+    word-break: keep-all;
+}
+
+.intro-subtitle {
+    margin: 0 auto;
+    max-width: 560px;
+    font-size: 0.85rem;
+    line-height: 1.65;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
+.intro-verse {
+    margin: 0;
+    padding: 0.8rem 0.9rem;
+    background: linear-gradient(135deg, #fbf7ee 0%, #f4f1ea 55%, #eef4fb 100%);
+    border: 1px solid #e8e0cf;
+    border-left: 4px solid var(--primary);
+    border-radius: 12px;
+    text-align: left;
+}
+
+.intro-verse-text {
+    margin: 0 0 0.3rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #334155;
+    word-break: keep-all;
+}
+
+.intro-verse-ref {
+    font-style: normal;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: var(--primary);
+    letter-spacing: 0.01em;
+}
+
+.intro-verse-ref::before {
+    content: "— ";
+}
+
+.intro-features {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+}
+
+.intro-feature {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0.7rem 0.8rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.intro-feature-icon {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    line-height: 1;
+    background: var(--bg-soft);
+    border-radius: 10px;
+}
+
+.intro-feature-body {
+    min-width: 0;
+}
+
+.intro-feature h3 {
+    margin: 0 0 0.12rem;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.35;
+}
+
+.intro-feature p {
+    margin: 0;
+    font-size: 0.79rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
+.intro-cta {
+    text-align: center;
+    padding-top: 0.15rem;
+}
+
+.intro-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 420px;
+    padding: 0.88rem 1rem;
+    background: var(--primary);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-family: var(--font-family);
+    font-size: 0.98rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, 0.25);
+    transition: filter 0.15s ease, transform 0.1s ease;
+}
+
+.intro-cta-btn:hover {
+    filter: brightness(1.07);
+}
+
+.intro-cta-btn:active {
+    transform: scale(0.99);
+}
+
+.intro-cta-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: white;
+    color: #1a73e8;
+    font-size: 0.82rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.intro-note {
+    margin: 0.5rem auto 0;
+    max-width: 440px;
+    font-size: 0.73rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
 .hidden { display: none !important; }
 
 /* 모바일 최적화 */
@@ -944,5 +1146,34 @@ body {
     .prayer-item:hover {
         border-color: var(--primary);
         box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .intro-section {
+        gap: 1rem;
+        max-width: 720px;
+    }
+
+    .intro-hero-wrap {
+        max-width: 640px;
+        margin: 0 auto;
+    }
+
+    .intro-title {
+        font-size: 1.45rem;
+    }
+
+    .intro-subtitle {
+        font-size: 0.9rem;
+    }
+
+    .intro-features {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.65rem;
+    }
+
+    .intro-feature {
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 0.8rem 0.85rem;
     }
 }

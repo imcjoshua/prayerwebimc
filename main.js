@@ -438,6 +438,9 @@ const UI = {
         const listContainer = document.getElementById('home-prayer-list');
         const summaryBar = document.getElementById('prayer-summary');
         const tabs = document.getElementById('filter-tabs');
+        const introSection = document.getElementById('intro-section');
+        const consoleHeader = this.main.querySelector('.console-header');
+        const listSection = document.getElementById('home-list-section');
 
         if (tabs) {
             tabs.querySelectorAll('.filter-tab').forEach(btn => {
@@ -445,19 +448,25 @@ const UI = {
             });
         }
 
+        // 로그인 전(로그아웃): 인트로를 첫 화면으로 보여 주고, 중복되는 상단 말씀 배너와 목록 영역은 숨깁니다.
+        if (introSection) {
+            introSection.classList.toggle('hidden', !!currentUser);
+        }
+        if (consoleHeader) consoleHeader.classList.toggle('hidden', !currentUser);
+
         if (!currentUser) {
+            if (listSection) listSection.classList.add('hidden');
             this.prayers = [];
             if (summaryBar) summaryBar.classList.add('hidden');
             if (tabs) tabs.classList.add('hidden');
-            if (listContainer) {
-                listContainer.innerHTML = `
-                    <div class="guest-prompt">
-                        <p>Google 로그인하면 나의 기도 목록을 불러오고<br>매일 기도 출석을 기록할 수 있습니다.</p>
-                        <button type="button" class="nav-btn primary" id="guest-login-btn">Google 로그인</button>
-                    </div>
-                `;
-                const guestBtn = document.getElementById('guest-login-btn');
-                if (guestBtn) guestBtn.onclick = () => document.getElementById('btn-login').click();
+
+            const introLoginBtn = document.getElementById('intro-login-btn');
+            if (introLoginBtn) {
+                introLoginBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const navLoginBtn = document.getElementById('btn-login');
+                    if (navLoginBtn) navLoginBtn.click();
+                });
             }
             return;
         }

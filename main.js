@@ -101,6 +101,7 @@ class PrayerStore {
         try {
             const newPrayer = {
                 userId: userId,
+                authorName: getAuthorName(),
                 createdAt: new Date().toISOString(),
                 answered: false,
                 answerContent: '',
@@ -111,6 +112,8 @@ class PrayerStore {
                 togetherCount: 0,
                 ...prayer
             };
+            // 보내는 분(작성자) 이름은 항상 저장해 공유 초대장에 표시합니다.
+            if (!newPrayer.authorName) newPrayer.authorName = getAuthorName();
             const docRef = await db.collection(this.collection).add(newPrayer);
             return { id: docRef.id, ...newPrayer };
         } catch (error) {
@@ -164,7 +167,12 @@ class PrayerStore {
 
     async update(id, updatedFields) {
         try {
-            await db.collection(this.collection).doc(id).update(updatedFields);
+            const fields = { ...(updatedFields || {}) };
+            // 수정 시에도 현재 로그인 사용자의 displayName을 authorName으로 함께 저장합니다.
+            if (currentUser && !('authorName' in fields)) {
+                fields.authorName = getAuthorName();
+            }
+            await db.collection(this.collection).doc(id).update(fields);
         } catch (error) {
             console.error("데이터 수정 실패:", error);
             throw error;
@@ -196,11 +204,23 @@ class PrayerStore {
 const store = new PrayerStore();
 let currentUser = null;
 
+// 보내는 분(작성자) 표시 이름: 로그인 사용자의 displayName, 없으면 '소중한 분'
+const DEFAULT_AUTHOR_NAME = '소중한 분';
+function getAuthorName() {
+    const name = currentUser && typeof currentUser.displayName === 'string' ? currentUser.displayName.trim() : '';
+    return name || DEFAULT_AUTHOR_NAME;
+}
+
+function getUserDisplayName(user) {
+    return user && typeof user.displayName === 'string' ? user.displayName.trim() : '';
+}
+
 // UI 관리자
 const UI = {
     filter: 'all',
     prayers: [],
     todayStr: getTodayStr(),
+    pendingHomeAfterLogin: false,
 
     init() {
         this.main = document.getElementById('main-content');
@@ -291,7 +311,24 @@ const UI = {
     async handleInitialView() {
         const urlParams = new URLSearchParams(window.location.search);
         const shareId = urlParams.get('share');
-        
+
+        // 공유 초대장의 '내 기도노트 시작하기'로 로그인한 경우: 로그인 완료 후 내 기도노트 홈으로 이동
+        let pendingStart = this.pendingHomeAfterLogin;
+        try {
+            pendingStart = pendingStart || sessionStorage.getItem('pw_start_after_login') === '1';
+        } catch (err) { /* 저장소 접근 불가 시 무시 */ }
+        if (pendingStart) {
+            this.pendingHomeAfterLogin = false;
+            try { sessionStorage.removeItem('pw_start_after_login'); } catch (err) { /* ignore */ }
+            if (currentUser) {
+                const url = new URL(window.location);
+                url.searchParams.delete('share');
+                window.history.pushState({}, '', url);
+                this.renderHome();
+                return;
+            }
+        }
+
         if (shareId) {
             await this.renderSharedPrayer(shareId);
         } else {
@@ -315,7 +352,7 @@ const UI = {
         this.openInlineForm('urgent');
     },
 
-    // 공유된 기도 제목 렌더링
+    // 공유된 기도 제목 렌더링 (기도 초대장)
     async renderSharedPrayer(id) {
         this.main.innerHTML = '<div class="loading-box">기도 제목을 불러오는 중...</div>';
 
@@ -334,27 +371,67 @@ const UI = {
 
             const p = { id: doc.id, ...doc.data() };
             const typeText = p.type === 'urgent' ? '수시 기도' : '올해의 기도';
-            const targetDate = p.type === 'urgent' ? (p.deadline || '') : `${p.year || ''}년`;
+            const typeClass = p.type === 'urgent' ? 'urgent' : 'annual';
+            const targetDate = p.type === 'urgent' ? (p.deadline || '') : (p.year ? `${p.year}년` : '');
             const togetherCount = p.togetherCount || 0;
             const alreadyPrayed = localStorage.getItem(`prayed_shared_${p.id}`) === '1';
-            const createdText = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '';
+            const createdText = p.createdAt ? new Date(p.createdAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+
+            // 보내는 분 이름: 오래된 공유 기도(authorName 없음)도 어색하지 않게 '소중한 분'으로 대체
+            const authorName = (typeof p.authorName === 'string' && p.authorName.trim()) ? p.authorName.trim() : DEFAULT_AUTHOR_NAME;
+            const viewerName = getUserDisplayName(currentUser);
+            const useViewerName = !!viewerName && authorName !== DEFAULT_AUTHOR_NAME && viewerName !== authorName;
+            const inviteHeadline = useViewerName
+                ? `${escapeHtml(authorName)} 님이 ${escapeHtml(viewerName)} 님과 함께 이 기도를 나누고 싶어 합니다`
+                : `${escapeHtml(authorName)} 님이 함께 이 기도를 나누고 싶어 합니다`;
+
+            // 카테고리·D-Day 배지
+            let ddayBadge = '';
+            if (p.type === 'urgent' && isDateStr(p.deadline)) {
+                const parts = p.deadline.split('-').map(Number);
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const due = new Date(parts[0], parts[1] - 1, parts[2]);
+                const diffDays = Math.round((due - today) / 86400000);
+                const ddayText = diffDays === 0 ? 'D-DAY' : (diffDays > 0 ? `D-${diffDays}` : `D+${Math.abs(diffDays)}`);
+                ddayBadge = `<span class="badge dday${diffDays < 0 ? ' over' : ''}">${escapeHtml(ddayText)}</span>`;
+            }
+
+            const infoParts = [];
+            if (targetDate) {
+                infoParts.push(`<strong>${escapeHtml(targetDate)}</strong>${p.type === 'urgent' ? ' 까지' : ' 한 해 동안'}`);
+            }
+            if (p.cycle) {
+                infoParts.push(`<strong>${escapeHtml(p.cycle)}</strong> 기도`);
+            }
+            const infoHtml = infoParts.length ? `${infoParts.join(' ')}하고 있습니다.` : '';
+
+            const thanksText = '감사합니다! 함께 기도해 주셔서 큰 힘이 됩니다. 🙏';
 
             this.main.innerHTML = `
-                <div class="shared-view-container">
-                    <div class="shared-card">
+                <div class="shared-view-container invite-view">
+                    <header class="invite-hero">
+                        <span class="invite-eyebrow">💌 기도 초대장</span>
+                        <h1 class="invite-headline">${inviteHeadline}</h1>
+                        <p class="invite-sub">지금 기도에 동참해 주세요.</p>
+                    </header>
+
+                    <article class="shared-card invite-prayer-card">
                         <div class="shared-top">
-                            <span class="badge ${p.type === 'urgent' ? 'urgent' : 'annual'}">SHARED ${typeText}</span>
-                            <span class="shared-date">${escapeHtml(createdText)}</span>
+                            <div class="invite-badges">
+                                <span class="badge ${typeClass}">${typeText}</span>
+                                ${ddayBadge}
+                            </div>
+                            ${createdText ? `<span class="shared-date">${escapeHtml(createdText)}</span>` : ''}
                         </div>
 
-                        <h2 class="shared-title">"${escapeHtml(p.title)}"</h2>
+                        <h2 class="shared-title">“${escapeHtml(p.title)}”</h2>
 
-                        <div class="shared-info">
-                            <p>
-                                <strong>${escapeHtml(targetDate)}</strong> 까지
-                                <strong>${escapeHtml(p.cycle || '')}</strong> 기도하고 있습니다.
-                            </p>
-                        </div>
+                        ${infoHtml ? `
+                            <div class="shared-info">
+                                <p>${infoHtml}</p>
+                            </div>
+                        ` : ''}
 
                         ${p.answered ? `
                             <div class="p-answer-box shared-answer">
@@ -362,31 +439,29 @@ const UI = {
                                 <span class="answer-text">${escapeHtml(p.answerContent || '')}</span>
                             </div>
                         ` : ''}
+                    </article>
 
-                        <div class="shared-together">
-                            <div class="together-count">🤝 함께 기도 <strong id="shared-together-count">${togetherCount}</strong>명</div>
-                            <button type="button" id="btn-together" class="together-btn ${alreadyPrayed ? 'done' : ''}" ${alreadyPrayed ? 'disabled' : ''}>
-                                ${alreadyPrayed ? '✅ 함께 기도했어요' : '🙏 함께 기도했어요'}
-                            </button>
-                            <p id="together-msg" class="together-msg hidden"></p>
-                        </div>
+                    <section class="shared-together invite-together" aria-label="함께 기도">
+                        <button type="button" id="btn-together" class="together-btn ${alreadyPrayed ? 'done' : ''}" ${alreadyPrayed ? 'disabled' : ''}>
+                            ${alreadyPrayed ? '✅ 함께 기도했어요' : '🙏 아멘, 함께 기도할게요'}
+                        </button>
+                        <p id="together-thanks" class="together-thanks${alreadyPrayed ? '' : ' hidden'}">${alreadyPrayed ? thanksText : ''}</p>
+                        <div class="together-count">지금까지 <strong id="shared-together-count">${togetherCount}</strong>명이 함께 기도했어요</div>
+                        <p id="together-msg" class="together-msg hidden"></p>
+                    </section>
 
-                        <hr class="shared-divider">
-
-                        <div class="shared-cta">
-                            <p>이 기도를 함께 응원해 주세요!<br>당신도 기도의 능력을 경험할 수 있습니다.</p>
-                            <div class="shared-cta-buttons">
-                                <button class="nav-btn primary" onclick="location.href='/'" style="width: 100%; height: 50px; font-weight: 700;">나도 기도 등록하기</button>
-                                <button class="nav-btn outline" onclick="location.href='/'" style="width: 100%; border: 1px solid var(--border);">PRAYER WEB 알아보기</button>
-                            </div>
-                        </div>
-                    </div>
+                    <section class="shared-cta invite-start-card" aria-label="기도노트 시작하기">
+                        <p class="invite-start-copy">나만의 기도제목도 기록하고, 소중한 사람과 기도로 연결되어 보세요</p>
+                        <button type="button" id="btn-start-notebook" class="invite-start-btn">✨ 내 기도노트 시작하기 (Google로 3초 시작)</button>
+                        <p class="invite-note">개인 기도제목은 본인 구글 계정으로만 볼 수 있게 안전하게 분리 저장됩니다.</p>
+                    </section>
                 </div>
             `;
 
             const togetherBtn = document.getElementById('btn-together');
             const msgEl = document.getElementById('together-msg');
             const countEl = document.getElementById('shared-together-count');
+            const thanksEl = document.getElementById('together-thanks');
 
             if (togetherBtn) {
                 togetherBtn.onclick = async () => {
@@ -403,6 +478,10 @@ const UI = {
                         }
                         togetherBtn.classList.add('done');
                         togetherBtn.innerText = '✅ 함께 기도했어요';
+                        if (thanksEl) {
+                            thanksEl.textContent = thanksText;
+                            thanksEl.classList.remove('hidden');
+                        }
                         if (msgEl) {
                             msgEl.classList.add('hidden');
                             msgEl.classList.remove('error');
@@ -417,6 +496,50 @@ const UI = {
                             msgEl.classList.remove('hidden');
                             msgEl.classList.add('error');
                         }
+                    }
+                };
+            }
+
+            // '내 기도노트 시작하기' → Google 팝업 로그인 후 내 기도노트 홈으로 이동
+            const startBtn = document.getElementById('btn-start-notebook');
+            if (startBtn) {
+                startBtn.onclick = async () => {
+                    const goToNotebookHome = () => {
+                        this.pendingHomeAfterLogin = false;
+                        try { sessionStorage.removeItem('pw_start_after_login'); } catch (err) { /* ignore */ }
+                        const url = new URL(window.location);
+                        if (url.searchParams.has('share')) {
+                            url.searchParams.delete('share');
+                            window.history.pushState({}, '', url);
+                        }
+                        if (!document.getElementById('home-prayer-list')) {
+                            this.renderHome();
+                        }
+                    };
+
+                    if (currentUser) {
+                        goToNotebookHome();
+                        return;
+                    }
+
+                    startBtn.disabled = true;
+                    googleProvider.setCustomParameters({ prompt: 'select_account' });
+                    this.pendingHomeAfterLogin = true;
+                    try {
+                        await auth.signInWithPopup(googleProvider);
+                        goToNotebookHome();
+                    } catch (error) {
+                        if (error.code === 'auth/popup-blocked') {
+                            try { sessionStorage.setItem('pw_start_after_login', '1'); } catch (err) { /* ignore */ }
+                            await auth.signInWithRedirect(googleProvider);
+                            return;
+                        }
+                        this.pendingHomeAfterLogin = false;
+                        startBtn.disabled = false;
+                        if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+                            return;
+                        }
+                        alert('로그인 중 오류가 발생했습니다: ' + error.message);
                     }
                 };
             }
@@ -611,6 +734,21 @@ const UI = {
 
     async sharePrayer(id) {
         const shareUrl = `${window.location.origin}${window.location.pathname}?share=${id}`;
+
+        // 받는 분 이름 입력 없이 바로 링크 복사. 공유할 때 보내는 분(authorName) 이름도 함께 저장해 둡니다.
+        if (currentUser) {
+            const authorName = getAuthorName();
+            const target = this.prayers.find(item => item.id === id);
+            if (!target || target.authorName !== authorName) {
+                try {
+                    await store.update(id, { authorName });
+                    if (target) target.authorName = authorName;
+                } catch (err) {
+                    console.warn("공유 작성자 이름 저장 실패:", err);
+                }
+            }
+        }
+
         try {
             await navigator.clipboard.writeText(shareUrl);
             alert("공유 링크가 클립보드에 복사되었습니다. 이 링크를 전달하여 기도를 부탁해 보세요!");

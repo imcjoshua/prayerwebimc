@@ -1023,13 +1023,13 @@ body {
 
 .intro-feature-icon {
     flex-shrink: 0;
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.05rem;
-    line-height: 1;
+    font-size: 1.2rem;
+    line-height: 1.25;
     background: var(--bg-soft);
     border-radius: 10px;
 }

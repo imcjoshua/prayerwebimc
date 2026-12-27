@@ -392,7 +392,16 @@ const UI = {
                 currentUser = user;
                 loginBtn.classList.add('hidden');
                 document.getElementById('user-profile').classList.remove('hidden');
-                document.getElementById('user-photo').src = user.photoURL || '';
+                const photoEl = document.getElementById('user-photo');
+                if (photoEl) {
+                    if (user.photoURL) {
+                        photoEl.src = user.photoURL;
+                        photoEl.style.display = '';
+                    } else {
+                        photoEl.removeAttribute('src');
+                        photoEl.style.display = 'none';
+                    }
+                }
                 this.handleInitialView();
             } else {
                 currentUser = null;
@@ -1610,6 +1619,8 @@ window.__pwPreview = function (mode) {
     currentUser = { uid: 'preview-user', displayName: '도현', photoURL: '' };
     document.getElementById('btn-login').classList.add('hidden');
     document.getElementById('user-profile').classList.remove('hidden');
+    const previewPhoto = document.getElementById('user-photo');
+    if (previewPhoto) { previewPhoto.removeAttribute('src'); previewPhoto.style.display = 'none'; }
     UI.view = 'notebook';
 
     if (mode === 'onboarding') {

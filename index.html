@@ -23,7 +23,7 @@
         <nav class="top-nav">
             <div class="nav-brand" id="go-home">2027년 기도노트</div>
             <div class="nav-actions">
-                <button id="btn-add-prayer" class="nav-btn primary add-prayer-btn" type="button" title="새 기도 제목 등록">+ 새 기도</button>
+                <button id="btn-add-prayer" class="nav-btn primary add-prayer-btn" type="button" title="기도제목 추가">+ 기도제목</button>
                 <div id="auth-section" class="auth-section">
                     <button id="btn-login" class="nav-btn primary">GOOGLE LOGIN</button>
                     <div id="user-profile" class="user-profile hidden">
@@ -35,14 +35,14 @@
         </nav>
 
         <main id="main-content">
-            <!-- 콘텐츠가 동적으로 로드됩니다 -->
+            <!-- 로그인 전 인트로 / 2027년 기도노트가 여기에 렌더링됩니다 -->
         </main>
 
-        <!-- 글로벌 모달 (입력/수정/응답 통합) -->
+        <!-- 글로벌 모달 (등록/수정/응답 통합) -->
         <div id="modal-overlay" class="modal-overlay hidden">
             <div class="modal-window">
                 <div class="modal-header">
-                    <span class="modal-id" id="modal-title">새 기도 등록</span>
+                    <span class="modal-id" id="modal-title">기도제목</span>
                     <button id="close-modal" class="close-x">닫기</button>
                 </div>
                 <div id="modal-body" class="modal-body">
@@ -50,91 +50,60 @@
                 </div>
             </div>
         </div>
+
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     </div>
 
-    <!-- 홈 뷰 템플릿 -->
-    <template id="home-view">
-        <div class="console-home">
-            <!-- 로그인 전(로그아웃 상태) 인트로 -->
-            <section id="intro-section" class="intro-section hidden" aria-label="2027년 기도노트 소개">
-                <div class="intro-hero-wrap">
-                    <img src="./intro-hero.jpg?v=2" alt="햇살 비치는 나무 책상 위 펼쳐진 성경책에 두 손 모아 기도하는 모습" class="intro-hero-img" width="1820" height="941">
-                </div>
-
-                <div class="intro-hero-copy">
-                    <span class="intro-eyebrow">2027년 기도노트</span>
-                    <h1 class="intro-title">마음에만 품다 잊혀지던 기도,<br>이제 기록하고 응답을 만나보세요.</h1>
-                    <p class="intro-subtitle">올 한 해의 기도부터 오늘의 간절한 기도까지 적어 두고, 매일 출석체크하듯 기도를 이어가며, 시간이 지나 응답하신 은혜를 다시 꺼내 보는 나만의 기도노트입니다.</p>
-                </div>
-
-                <blockquote class="intro-verse">
-                    <p class="intro-verse-text">“기도를 계속하고 기도에 감사함으로 깨어 있으라”</p>
-                    <cite class="intro-verse-ref">골로새서 4:2</cite>
-                </blockquote>
-
-                <div class="intro-features">
-                    <div class="intro-feature">
-                        <span class="intro-feature-icon" aria-hidden="true">📅</span>
-                        <div class="intro-feature-body">
-                            <h3>잊지 않는 기도</h3>
-                            <p>올해의 기도 목표와 수시 기도를 나눠 적고 수시로 꺼내 봅니다.</p>
-                        </div>
-                    </div>
-                    <div class="intro-feature">
-                        <span class="intro-feature-icon" aria-hidden="true">✅</span>
-                        <div class="intro-feature-body">
-                            <h3>멈추지 않는 기도</h3>
-                            <p>매일 '기도하기' 출석체크로 기도의 리듬과 연속 일수를 지킵니다.</p>
-                        </div>
-                    </div>
-                    <div class="intro-feature">
-                        <span class="intro-feature-icon" aria-hidden="true">🌱</span>
-                        <div class="intro-feature-body">
-                            <h3>쌓이는 간증과 동역</h3>
-                            <p>기도 응답을 간증으로 남기고, 링크 하나로 지인에게 중보기도를 부탁합니다.</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="intro-cta">
-                    <button type="button" id="intro-login-btn" class="intro-cta-btn">
-                        <span class="intro-cta-badge" aria-hidden="true">G</span>
-                        <span>Google로 2027년 기도노트 시작하기</span>
-                    </button>
-                    <p class="intro-note">개인 기도제목은 본인 구글 계정으로만 볼 수 있게 안전하게 분리 저장됩니다.</p>
-                </div>
-            </section>
-
-            <header class="console-header">
-                <h2>우리의 기도가 멈추지 않도록 <span>with 2027년 기도노트</span></h2>
-                <p>구하라 그리하면 너희에게 주실 것이요 찾으라 그리하면 찾아낼 것이요 문을 두드리라 그리하면 너희에게 열릴 것이니 (마7:7)</p>
-            </header>
-
-            <!-- 인라인 등록 폼 영역 (열리면 전체 너비) -->
-            <div id="inline-form-container" class="inline-form-card hidden">
-                <!-- 동적으로 폼이 주입됩니다 -->
+    <!-- 로그인 전(로그아웃 상태) 인트로 템플릿 -->
+    <template id="intro-view">
+        <section id="intro-section" class="intro-section" aria-label="2027년 기도노트 소개">
+            <div class="intro-hero-wrap">
+                <img src="./intro-hero.jpg?v=2" alt="햇살 비치는 나무 책상 위 펼쳐진 성경책에 두 손 모아 기도하는 모습" class="intro-hero-img" width="1820" height="941">
             </div>
 
-            <!-- 로그인 시 나타날 리스트 영역 -->
-            <div id="home-list-section" class="list-container">
-                <div id="prayer-summary" class="summary-bar hidden">
-                    <span class="summary-item" id="summary-today">오늘 기도 0 / 0</span>
-                    <span class="summary-item" id="summary-streak">🔥 0일 연속</span>
-                    <span class="summary-item" id="summary-answered">응답 0건</span>
-                </div>
+            <div class="intro-hero-copy">
+                <span class="intro-eyebrow">2027년 기도노트</span>
+                <h1 class="intro-title">2027년의 기도제목,<br>지금 정하고 함께 기도해요.</h1>
+                <p class="intro-subtitle">2027년에 몇 개의 기도제목을 정할지 묻고, 정한 만큼 기도노트를 만들어 드립니다. 기도 버튼을 누르면 내 기도 횟수와 함께 기도 횟수가 나란히 쌓이고, 2026·2025년 지난 기도도 함께 남겨 둘 수 있어요.</p>
+            </div>
 
-                <div id="filter-tabs" class="filter-tabs hidden" role="tablist" aria-label="기도 분류">
-                    <button type="button" class="filter-tab active" data-filter="all">전체</button>
-                    <button type="button" class="filter-tab" data-filter="annual">올해의 기도</button>
-                    <button type="button" class="filter-tab" data-filter="urgent">수시 기도</button>
-                    <button type="button" class="filter-tab" data-filter="answered">응답·간증</button>
-                </div>
+            <blockquote class="intro-verse">
+                <p class="intro-verse-text">“기도를 계속하고 기도에 감사함으로 깨어 있으라”</p>
+                <cite class="intro-verse-ref">골로새서 4:2</cite>
+            </blockquote>
 
-                <div id="home-prayer-list" class="prayer-list">
-                    <!-- 리스트 아이템이 여기에 렌더링됩니다 -->
+            <div class="intro-features">
+                <div class="intro-feature">
+                    <span class="intro-feature-icon" aria-hidden="true">📅</span>
+                    <div class="intro-feature-body">
+                        <h3>2027년 기도제목 정하기</h3>
+                        <p>숫자를 고르면 그만큼 칸이 열리고, 한 번에 적어 등록합니다.</p>
+                    </div>
+                </div>
+                <div class="intro-feature">
+                    <span class="intro-feature-icon" aria-hidden="true">🙏</span>
+                    <div class="intro-feature-body">
+                        <h3>내 기도 · 함께 기도</h3>
+                        <p>기도 버튼으로 내 횟수가 오르고, 다른 사람이 누른 횟수와 나란히 보입니다.</p>
+                    </div>
+                </div>
+                <div class="intro-feature">
+                    <span class="intro-feature-icon" aria-hidden="true">🗂️</span>
+                    <div class="intro-feature-body">
+                        <h3>지난 기도 기록</h3>
+                        <p>2026·2025년 기도제목과 응답 여부를 간단히 기록해 둡니다.</p>
+                    </div>
                 </div>
             </div>
-        </div>
+
+            <div class="intro-cta">
+                <button type="button" id="intro-login-btn" class="intro-cta-btn">
+                    <span class="intro-cta-badge" aria-hidden="true">G</span>
+                    <span>Google로 2027년 기도노트 시작하기</span>
+                </button>
+                <p class="intro-note">개인 기도제목은 본인 구글 계정으로만 볼 수 있게 안전하게 분리 저장됩니다.</p>
+            </div>
+        </section>
     </template>
 
     <!-- Firebase SDKs (v9 Compat) -->

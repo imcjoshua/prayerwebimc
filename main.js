@@ -312,7 +312,7 @@ const UI = {
         const urlParams = new URLSearchParams(window.location.search);
         const shareId = urlParams.get('share');
 
-        // 공유 초대장의 '내 기도노트 시작하기'로 로그인한 경우: 로그인 완료 후 내 기도노트 홈으로 이동
+        // 공유 초대장의 '나도 2027년 기도노트 시작하기'로 로그인한 경우: 로그인 완료 후 내 기도노트 홈으로 이동
         let pendingStart = this.pendingHomeAfterLogin;
         try {
             pendingStart = pendingStart || sessionStorage.getItem('pw_start_after_login') === '1';
@@ -450,9 +450,9 @@ const UI = {
                         <p id="together-msg" class="together-msg hidden"></p>
                     </section>
 
-                    <section class="shared-cta invite-start-card" aria-label="기도노트 시작하기">
+                    <section class="shared-cta invite-start-card" aria-label="2027년 기도노트 시작하기">
                         <p class="invite-start-copy">나만의 기도제목도 기록하고, 소중한 사람과 기도로 연결되어 보세요</p>
-                        <button type="button" id="btn-start-notebook" class="invite-start-btn">✨ 내 기도노트 시작하기 (Google로 3초 시작)</button>
+                        <button type="button" id="btn-start-notebook" class="invite-start-btn">✨ 나도 2027년 기도노트 시작하기 (Google로 3초 시작)</button>
                         <p class="invite-note">개인 기도제목은 본인 구글 계정으로만 볼 수 있게 안전하게 분리 저장됩니다.</p>
                     </section>
                 </div>
@@ -500,7 +500,7 @@ const UI = {
                 };
             }
 
-            // '내 기도노트 시작하기' → Google 팝업 로그인 후 내 기도노트 홈으로 이동
+            // '나도 2027년 기도노트 시작하기' → Google 팝업 로그인 후 내 기도노트 홈으로 이동
             const startBtn = document.getElementById('btn-start-notebook');
             if (startBtn) {
                 startBtn.onclick = async () => {

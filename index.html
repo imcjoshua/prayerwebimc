@@ -3,10 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prayer Web 기도노트</title>
+    <title>2027년 기도노트</title>
+    <meta name="apple-mobile-web-app-title" content="2027년 기도노트">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Prayer Web 기도노트">
+    <meta property="og:site_name" content="2027년 기도노트">
+    <meta property="og:title" content="2027년 기도노트">
     <meta property="og:description" content="기도를 기록하고 돌아보며, 소중한 사람과 함께 기도해요 🙏">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="2027년 기도노트">
+    <meta name="twitter:description" content="기도를 기록하고 돌아보며, 소중한 사람과 함께 기도해요 🙏">
+    <meta name="twitter:image" content="https://prayerwebimc.pages.dev/intro-hero.jpg?v=2">
     <meta property="og:image" content="https://prayerwebimc.pages.dev/intro-hero.jpg?v=2">
     <meta property="og:url" content="https://prayerwebimc.pages.dev/">
     <link rel="stylesheet" href="style.css">
@@ -15,7 +21,7 @@
 <body>
     <div id="app">
         <nav class="top-nav">
-            <div class="nav-brand" id="go-home">PRAYER WEB</div>
+            <div class="nav-brand" id="go-home">2027년 기도노트</div>
             <div class="nav-actions">
                 <button id="btn-add-prayer" class="nav-btn primary add-prayer-btn" type="button" title="새 기도 제목 등록">+ 새 기도</button>
                 <div id="auth-section" class="auth-section">
@@ -50,13 +56,13 @@
     <template id="home-view">
         <div class="console-home">
             <!-- 로그인 전(로그아웃 상태) 인트로 -->
-            <section id="intro-section" class="intro-section hidden" aria-label="Prayer Web 기도노트 소개">
+            <section id="intro-section" class="intro-section hidden" aria-label="2027년 기도노트 소개">
                 <div class="intro-hero-wrap">
                     <img src="./intro-hero.jpg?v=2" alt="햇살 비치는 나무 책상 위 펼쳐진 성경책에 두 손 모아 기도하는 모습" class="intro-hero-img" width="1820" height="941">
                 </div>
 
                 <div class="intro-hero-copy">
-                    <span class="intro-eyebrow">PRAYER WEB · 기도노트</span>
+                    <span class="intro-eyebrow">2027년 기도노트</span>
                     <h1 class="intro-title">마음에만 품다 잊혀지던 기도,<br>이제 기록하고 응답을 만나보세요.</h1>
                     <p class="intro-subtitle">올 한 해의 기도부터 오늘의 간절한 기도까지 적어 두고, 매일 출석체크하듯 기도를 이어가며, 시간이 지나 응답하신 은혜를 다시 꺼내 보는 나만의 기도노트입니다.</p>
                 </div>
@@ -93,14 +99,14 @@
                 <div class="intro-cta">
                     <button type="button" id="intro-login-btn" class="intro-cta-btn">
                         <span class="intro-cta-badge" aria-hidden="true">G</span>
-                        <span>Google로 내 기도노트 시작하기</span>
+                        <span>Google로 2027년 기도노트 시작하기</span>
                     </button>
                     <p class="intro-note">개인 기도제목은 본인 구글 계정으로만 볼 수 있게 안전하게 분리 저장됩니다.</p>
                 </div>
             </section>
 
             <header class="console-header">
-                <h2>우리의 기도가 멈추지 않도록 <span>with PRAYER WEB</span></h2>
+                <h2>우리의 기도가 멈추지 않도록 <span>with 2027년 기도노트</span></h2>
                 <p>구하라 그리하면 너희에게 주실 것이요 찾으라 그리하면 찾아낼 것이요 문을 두드리라 그리하면 너희에게 열릴 것이니 (마7:7)</p>
             </header>
 

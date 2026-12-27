@@ -79,6 +79,16 @@ export async function onRequest(context) {
         el.setAttribute('content', ogDesc);
       },
     })
+    .on('meta[name="twitter:title"]', {
+      element(el) {
+        el.setAttribute('content', ogTitle);
+      },
+    })
+    .on('meta[name="twitter:description"]', {
+      element(el) {
+        el.setAttribute('content', ogDesc);
+      },
+    })
     .on('meta[property="og:url"]', {
       element(el) {
         el.setAttribute('content', ogUrl);

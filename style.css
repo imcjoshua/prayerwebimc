@@ -594,7 +594,7 @@ button.p-answer-box:hover { background: #e6fbf0; }
 
 .prayer-list {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.6rem;
 }
 
@@ -1043,7 +1043,7 @@ button.p-answer-box:hover { background: #e6fbf0; }
 
 .past-list {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
 }
 

@@ -157,6 +157,89 @@ function sortPastPrayers(list) {
     });
 }
 
+// ---------- 응답 기록(댓글) ----------
+// prayers 문서의 answerLogs 배열에 { id, text, date, createdAt }로 여러 건을 남긴다.
+// answerLogs가 없고 기존 단일 응답(answerContent)만 있는 문서는 읽기 시점에 1건으로 보여 준다(원본 문서 쓰기 없음).
+function makeAnswerLogId() {
+    return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+// 날짜 오름차순(같은 날짜면 만든 순서) — 타임라인은 오래된 기록이 위, 최신 기록이 아래
+function sortAnswerLogs(logs) {
+    return (Array.isArray(logs) ? logs : [])
+        .map((log, index) => ({ log, index }))
+        .sort((a, b) => {
+            const ad = a.log.date || '';
+            const bd = b.log.date || '';
+            if (ad !== bd) {
+                if (!ad) return 1;
+                if (!bd) return -1;
+                return ad < bd ? -1 : 1;
+            }
+            const ac = a.log.createdAt || '';
+            const bc = b.log.createdAt || '';
+            if (ac !== bc) return ac < bc ? -1 : 1;
+            return a.index - b.index;
+        })
+        .map(entry => entry.log);
+}
+
+// 한 기도제목의 응답 기록 목록(정렬됨). 기존 단일 응답(answerContent)도 1건으로 자동 변환해 보여 준다.
+function getAnswerLogs(p) {
+    if (!p) return [];
+    if (Array.isArray(p.answerLogs) && p.answerLogs.length) {
+        const list = p.answerLogs
+            .filter(item => item && typeof item === 'object')
+            .map((item, idx) => ({
+                id: (typeof item.id === 'string' && item.id.trim()) ? item.id : `log-${idx + 1}`,
+                text: typeof item.text === 'string' ? item.text : '',
+                date: isDateStr(item.date) ? item.date : '',
+                createdAt: typeof item.createdAt === 'string' ? item.createdAt : ''
+            }))
+            .filter(item => item.text.trim());
+        if (list.length) return sortAnswerLogs(list);
+    }
+    // 하위 호환: answerLogs가 없고 기존 answerContent가 비어 있지 않으면 1번 기록처럼 보여 준다.
+    const legacyText = typeof p.answerContent === 'string' ? p.answerContent : '';
+    if (legacyText.trim()) {
+        const date = isDateStr(p.answerDate) ? p.answerDate : '';
+        return [{
+            id: 'legacy1',
+            text: legacyText,
+            date,
+            createdAt: date ? `${date}T00:00:00.000Z` : (typeof p.createdAt === 'string' ? p.createdAt : '')
+        }];
+    }
+    return [];
+}
+
+// 응답 기록 목록을 저장용 필드로 만든다. 기존 단일 응답 필드도 최신 기록에 맞춰 함께 동기화한다.
+function buildAnswerSyncFields(logs) {
+    const sorted = sortAnswerLogs(
+        (Array.isArray(logs) ? logs : [])
+            .filter(log => log && typeof log.text === 'string' && log.text.trim())
+            .map(log => ({
+                id: log.id || makeAnswerLogId(),
+                text: log.text.trim(),
+                date: isDateStr(log.date) ? log.date : '',
+                createdAt: log.createdAt || new Date().toISOString()
+            }))
+    );
+    const latest = sorted.length ? sorted[sorted.length - 1] : null;
+    return {
+        answerLogs: sorted,
+        answered: sorted.length > 0,
+        answerContent: latest ? latest.text : '',
+        answerDate: latest ? latest.date : ''
+    };
+}
+
+function formatAnswerDate(dateStr) {
+    if (!isDateStr(dateStr)) return '날짜 미상';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return `${y}년 ${m}월 ${d}일`;
+}
+
 // 자동 높이 조절 (한 줄짜리 textarea)
 function autoGrow(el) {
     if (!el) return;
@@ -324,6 +407,8 @@ const UI = {
     prayers2027: [],
     pastPrayers: [],
     onboard: { count: 0, drafts: [] },
+    answerModal: null,        // 열려 있는 응답 기록 모달 상태 { prayerId, editingId, addDate }
+    previewMode: false,       // __pwPreview로 띄운 QA 모드 (Firestore에 쓰지 않음)
     pendingHomeAfterLogin: false,
     _toastTimer: null,
 
@@ -719,7 +804,10 @@ const UI = {
     },
 
     createPrayerCard(p, no) {
-        const isAnswered = p.answered === true;
+        const logs = getAnswerLogs(p);
+        const hasLogs = logs.length > 0;
+        const latestLog = hasLogs ? logs[logs.length - 1] : null;
+        const isAnswered = hasLogs || p.answered === true;
         const isPublic = p.isPublic === 'public';
         const my = getMyCount(p);
         const tg = getTogetherCount(p);
@@ -736,7 +824,7 @@ const UI = {
                             <button type="button" class="menu-item btn-share" data-id="${p.id}" role="menuitem">🔗 공유 링크 복사</button>
                             <button type="button" class="menu-item btn-toggle-public" data-id="${p.id}" role="menuitem">${isPublic ? '🔒 비공개로 전환' : '🌐 공개로 전환'}</button>
                             <button type="button" class="menu-item btn-edit" data-id="${p.id}" role="menuitem">✏️ 수정</button>
-                            <button type="button" class="menu-item btn-answer" data-id="${p.id}" role="menuitem">${isAnswered ? '✅ 응답 수정' : '✅ 응답 기록'}</button>
+                            <button type="button" class="menu-item btn-answer" data-id="${p.id}" role="menuitem">💬 응답 기록${hasLogs ? ` (${logs.length})` : ''}</button>
                             <button type="button" class="menu-item danger btn-delete" data-id="${p.id}" role="menuitem">🗑 삭제</button>
                         </div>
                     </div>
@@ -744,28 +832,27 @@ const UI = {
 
                 <h3 class="pcard-title">${escapeHtml(p.title)}</h3>
 
-                ${isAnswered ? `
-                    <div class="p-answer-line">
-                        <span class="answer-tag">응답${p.answerDate ? ` · ${escapeHtml(p.answerDate)}` : ''}</span>
-                        <span class="answer-line-text">${escapeHtml(p.answerContent || '')}</span>
-                    </div>
-                ` : ''}
-
                 <div class="pcard-pray">
-                    <button type="button" class="btn-prayed" data-id="${p.id}">
-                        <span aria-hidden="true">🙏</span> 기도하기
+                    <button type="button" class="btn-prayed" data-id="${p.id}" aria-label="기도하기 · 내 기도 ${my}회">
+                        <span class="bp-label"><span aria-hidden="true">🙏</span> 기도하기</span>
+                        <span class="bp-count"><strong class="bp-num" id="my-count-${p.id}">${my}</strong><span class="bp-unit">회</span></span>
                     </button>
-                    <div class="count-pair" aria-label="기도 횟수">
-                        <div class="cp-cell mine">
-                            <span class="cp-label">내 기도</span>
-                            <span class="cp-val"><strong class="cp-num" id="my-count-${p.id}">${my}</strong><span class="cp-unit">회</span></span>
-                        </div>
-                        <div class="cp-cell together">
-                            <span class="cp-label">함께 기도</span>
-                            <span class="cp-val"><strong class="cp-num" id="tg-count-${p.id}">${tg}</strong><span class="cp-unit">회</span></span>
-                        </div>
+                    <div class="cp-cell dogo" aria-label="도고기도">
+                        <span class="cp-label">도고기도</span>
+                        <span class="cp-val"><strong class="cp-num" id="tg-count-${p.id}">${tg}</strong><span class="cp-unit">회</span></span>
                     </div>
+                    <button type="button" class="btn-request btn-share-request" data-id="${p.id}" aria-label="이 기도제목 기도요청 보내기">
+                        <span aria-hidden="true">🔗</span> 기도요청
+                    </button>
                 </div>
+
+                ${hasLogs ? `
+                    <button type="button" class="answer-summary" data-id="${p.id}" aria-label="응답 기록 ${logs.length}건 보기">
+                        <span class="as-count">💬 응답 기록 ${logs.length}건</span>
+                        <span class="as-dot" aria-hidden="true">·</span>
+                        <span class="as-preview">${escapeHtml(latestLog.text.replace(/\s+/g, ' '))}</span>
+                    </button>
+                ` : ''}
             </article>
         `;
     },
@@ -814,6 +901,9 @@ const UI = {
         this.main.querySelectorAll('.btn-share').forEach(btn => {
             btn.onclick = () => { this.closeCardMenus(); this.sharePrayer(btn.dataset.id); };
         });
+        this.main.querySelectorAll('.btn-share-request').forEach(btn => {
+            btn.onclick = () => { this.closeCardMenus(); this.sharePrayer(btn.dataset.id); };
+        });
         this.main.querySelectorAll('.btn-toggle-public').forEach(btn => {
             btn.onclick = async () => {
                 const id = btn.dataset.id;
@@ -851,7 +941,10 @@ const UI = {
             };
         });
         this.main.querySelectorAll('.btn-answer').forEach(btn => {
-            btn.onclick = () => { this.closeCardMenus(); this.openAnswerModal(btn.dataset.id); };
+            btn.onclick = () => { this.closeCardMenus(); this.openAnswerLogModal(btn.dataset.id); };
+        });
+        this.main.querySelectorAll('.answer-summary').forEach(btn => {
+            btn.onclick = () => { this.closeCardMenus(); this.openAnswerLogModal(btn.dataset.id); };
         });
         this.main.querySelectorAll('.btn-delete').forEach(btn => {
             btn.onclick = () => { this.closeCardMenus(); this.onDeleteClick(btn.dataset.id); };
@@ -1072,10 +1165,15 @@ const UI = {
     createPastCard(p) {
         const year = getPrayerYear(p);
         const yearLabel = year ? `${year}년` : '연도 미상';
-        const isAnswered = p.answered === true;
+        const logs = getAnswerLogs(p);
+        const hasLogs = logs.length > 0;
+        const latestLog = hasLogs ? logs[logs.length - 1] : null;
+        const isAnswered = hasLogs || p.answered === true;
         const isPublic = p.isPublic === 'public';
-        const hasAnswer = !!(p.answerContent || p.answerDate);
         const createdText = formatDateShort(p.createdAt);
+        const answerLabel = logs.length > 1
+            ? `응답 기록 ${logs.length}건 · 최근${latestLog.date ? ` ${escapeHtml(latestLog.date)}` : ''}`
+            : `응답${latestLog && latestLog.date ? ` · ${escapeHtml(latestLog.date)}` : ''}`;
 
         return `
             <article class="past-card ${isAnswered ? 'answered' : ''}" id="prayer-${p.id}" data-id="${p.id}">
@@ -1086,17 +1184,18 @@ const UI = {
                     ${isPublic ? '<span class="vis-chip pub">공개</span>' : ''}
                 </div>
 
-                ${hasAnswer ? `
-                    <div class="p-answer-box">
-                        <span class="answer-label">응답${p.answerDate ? ` · ${escapeHtml(p.answerDate)}` : ''}</span>
-                        <span class="answer-text">${escapeHtml(p.answerContent || '')}</span>
-                    </div>
+                ${hasLogs ? `
+                    <button type="button" class="p-answer-box past-answer-open" data-id="${p.id}" aria-label="응답 기록 ${logs.length}건 보기">
+                        <span class="answer-label">${answerLabel}</span>
+                        <span class="answer-text">${escapeHtml(latestLog.text)}</span>
+                    </button>
                 ` : ''}
 
                 <div class="past-card-foot">
                     <span class="past-meta">${createdText ? `${escapeHtml(createdText)} 기록` : ''}</span>
                     <div class="pcard-actions">
                         ${isPublic ? `<button type="button" class="act-btn btn-share" data-id="${p.id}">🔗 공유</button>` : ''}
+                        <button type="button" class="act-btn btn-answer-log" data-id="${p.id}">💬 응답 기록${hasLogs ? ` (${logs.length})` : ''}</button>
                         <button type="button" class="act-btn btn-edit-past" data-id="${p.id}">수정</button>
                         <button type="button" class="act-btn danger btn-delete" data-id="${p.id}">삭제</button>
                     </div>
@@ -1129,6 +1228,9 @@ const UI = {
                 if (p) this.openPastForm(p);
             };
         });
+        this.main.querySelectorAll('.btn-answer-log, .past-answer-open').forEach(btn => {
+            btn.onclick = () => this.openAnswerLogModal(btn.dataset.id);
+        });
         this.main.querySelectorAll('.btn-share').forEach(btn => {
             btn.onclick = () => this.sharePrayer(btn.dataset.id);
         });
@@ -1147,7 +1249,10 @@ const UI = {
         const yearOptions = Array.from({ length: PAST_YEAR_MAX - PAST_YEAR_MIN + 1 }, (_, i) => PAST_YEAR_MAX - i)
             .map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}년</option>`)
             .join('');
-        const answered = isEdit && editData.answered === true;
+        const existingLogs = isEdit ? getAnswerLogs(editData) : [];
+        const latestLog = existingLogs.length ? existingLogs[existingLogs.length - 1] : null;
+        const answered = isEdit && (editData.answered === true || existingLogs.length > 0);
+        const initialAnswerText = isEdit ? (latestLog ? latestLog.text : (editData.answerContent || '')) : '';
         const pub = isEdit && editData.isPublic === 'public';
 
         this.showModal(isEdit ? '이전 기도제목 수정' : '이전 기도제목 추가', `
@@ -1174,7 +1279,8 @@ const UI = {
                 </div>
                 <div class="input-group">
                     <label for="past-answer-input">응답 내용 (선택 · txt 기록)</label>
-                    <textarea id="past-answer-input" name="answerContent" rows="4" maxlength="2000" placeholder="응답 여부와 내용을 자유롭게 적어 주세요">${isEdit ? escapeHtml(editData.answerContent || '') : ''}</textarea>
+                    <textarea id="past-answer-input" name="answerContent" rows="4" maxlength="2000" placeholder="응답 여부와 내용을 자유롭게 적어 주세요">${escapeHtml(initialAnswerText)}</textarea>
+                    ${existingLogs.length ? `<p class="field-note">지금 응답 기록이 ${existingLogs.length}건 있어요. 여기서는 가장 최근 기록(${escapeHtml(latestLog.date || '날짜 미상')})을 고칠 수 있고, 날짜를 골라 추가하거나 하나씩 수정·삭제하려면 카드의 💬 응답 기록을 눌러 주세요.</p>` : ''}
                 </div>
                 <button type="submit" class="submit-btn">${isEdit ? '수정 저장' : '이전 기도제목 등록'}</button>
             </form>
@@ -1204,14 +1310,36 @@ const UI = {
 
             try {
                 if (isEdit) {
-                    await store.update(editData.id, {
+                    const fields = {
                         title,
                         year: yearNum,
-                        answered: answeredNow,
-                        answerContent,
-                        answerDate: answeredNow ? (editData.answerDate || getTodayStr()) : '',
                         isPublic
-                    });
+                    };
+                    if (existingLogs.length) {
+                        if (!answeredNow && !answerContent) {
+                            if (!confirm(`응답 기록 ${existingLogs.length}건을 모두 지우고 미응답으로 되돌릴까요?`)) {
+                                if (submitBtn) submitBtn.disabled = false;
+                                return;
+                            }
+                            Object.assign(fields, buildAnswerSyncFields([]));
+                        } else if (answeredNow && answerContent) {
+                            const nextLogs = existingLogs.map(log => ({ ...log }));
+                            const last = nextLogs[nextLogs.length - 1];
+                            if (last.text !== answerContent) {
+                                last.text = answerContent;
+                                if (!last.date) last.date = isDateStr(editData.answerDate) ? editData.answerDate : getTodayStr();
+                            }
+                            Object.assign(fields, buildAnswerSyncFields(nextLogs));
+                        } else {
+                            // 체크만 하고 내용을 비운 경우: 기존 응답 기록을 그대로 둔다.
+                            Object.assign(fields, buildAnswerSyncFields(existingLogs));
+                        }
+                    } else {
+                        fields.answered = answeredNow;
+                        fields.answerContent = answerContent;
+                        fields.answerDate = answeredNow ? (editData.answerDate || getTodayStr()) : '';
+                    }
+                    await store.update(editData.id, fields);
                 } else {
                     await store.save({
                         title,
@@ -1234,69 +1362,223 @@ const UI = {
         };
     },
 
-    // ---------- 응답 기록 모달 (2027년 카드) ----------
-    async openAnswerModal(id) {
+    // ---------- 응답 기록 모달 (댓글 타임라인 — 2027년 카드·이전 기도제목 공용) ----------
+    openAnswerLogModal(id) {
         const p = this.prayers.find(item => item.id === id);
         if (!p) return alert('기도 제목을 찾을 수 없습니다.');
+        this.answerModal = { prayerId: id, editingId: null, addDate: getTodayStr() };
+        this.showModal('응답 기록', this.buildAnswerLogModalHtml(p));
+        this.bindAnswerLogModalEvents();
+    },
 
-        this.showModal('기도 응답 기록', `
-            <form id="answer-form">
-                <div class="input-group">
-                    <label for="answer-date">응답 날짜</label>
-                    <input type="date" id="answer-date" name="answerDate" value="${escapeHtml(p.answerDate || getTodayStr())}" required>
+    currentAnswerLogs() {
+        const id = this.answerModal ? this.answerModal.prayerId : null;
+        const p = this.prayers.find(item => item.id === id);
+        return p ? getAnswerLogs(p) : [];
+    },
+
+    buildAnswerLogModalHtml(p) {
+        const logs = getAnswerLogs(p);
+        const state = this.answerModal || {};
+        const editingId = state.editingId;
+        const addDate = isDateStr(state.addDate) ? state.addDate : getTodayStr();
+        const listHtml = logs.length
+            ? logs.map(log => this.buildAnswerLogItemHtml(log, editingId)).join('')
+            : `<div class="al-empty">아직 남긴 응답 기록이 없어요.<br>중간 과정이나 감사, 응답 내용을 첫 기록으로 남겨 보세요.</div>`;
+
+        return `
+            <div class="al-modal" data-id="${escapeHtml(p.id)}">
+                <p class="al-target"><span class="al-target-tag">기도제목</span>${escapeHtml(p.title)}</p>
+                <div class="al-list" id="al-list" aria-label="응답 기록 ${logs.length}건">
+                    ${listHtml}
                 </div>
-                <div class="input-group">
-                    <label for="answer-content">응답·간증 내용</label>
-                    <textarea id="answer-content" name="answerContent" rows="5" placeholder="하나님이 어떻게 응답하셨나요? 오늘의 간증을 자유롭게 남겨 주세요." required>${escapeHtml(p.answerContent || '')}</textarea>
+                <form id="al-add-form" class="al-add-form" autocomplete="off">
+                    <div class="al-add-title">새 기록 남기기</div>
+                    <div class="input-group">
+                        <label for="al-add-date">날짜</label>
+                        <input type="date" id="al-add-date" value="${escapeHtml(addDate)}" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="al-add-text">내용</label>
+                        <textarea id="al-add-text" rows="3" maxlength="2000" placeholder="중간 과정이나 감사, 응답 내용을 남겨 보세요" required></textarea>
+                    </div>
+                    <button type="submit" class="submit-btn">기록 남기기</button>
+                </form>
+            </div>
+        `;
+    },
+
+    buildAnswerLogItemHtml(log, editingId) {
+        const safeId = escapeHtml(log.id);
+        if (editingId && editingId === log.id) {
+            return `
+                <article class="al-item editing" data-log-id="${safeId}">
+                    <form class="al-edit-form" data-log-id="${safeId}">
+                        <div class="input-group">
+                            <label for="al-edit-date-${safeId}">날짜</label>
+                            <input type="date" id="al-edit-date-${safeId}" value="${escapeHtml(log.date || getTodayStr())}" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="al-edit-text-${safeId}">내용</label>
+                            <textarea id="al-edit-text-${safeId}" rows="3" maxlength="2000" required>${escapeHtml(log.text)}</textarea>
+                        </div>
+                        <div class="al-edit-actions">
+                            <button type="submit" class="submit-btn al-save-btn">저장</button>
+                            <button type="button" class="al-cancel-btn">취소</button>
+                        </div>
+                    </form>
+                </article>
+            `;
+        }
+        return `
+            <article class="al-item" data-log-id="${safeId}">
+                <div class="al-item-head">
+                    <time class="al-date" datetime="${escapeHtml(log.date || '')}">${escapeHtml(formatAnswerDate(log.date))}</time>
+                    <div class="al-item-actions">
+                        <button type="button" class="al-act al-edit-btn" data-log-id="${safeId}">수정</button>
+                        <button type="button" class="al-act al-del-btn danger" data-log-id="${safeId}">삭제</button>
+                    </div>
                 </div>
-                <button type="submit" class="submit-btn">${p.answered ? '응답·간증 수정 저장' : '응답·간증 저장'}</button>
-                ${p.answered ? '<button type="button" class="link-danger-btn" id="clear-answer-btn">응답 기록 지우기</button>' : ''}
-            </form>
-        `);
+                <p class="al-text">${escapeHtml(log.text)}</p>
+            </article>
+        `;
+    },
 
-        const form = document.getElementById('answer-form');
-        const contentEl = document.getElementById('answer-content');
-        if (contentEl) contentEl.focus();
+    renderAnswerLogModal() {
+        if (!this.answerModal) return;
+        const p = this.prayers.find(item => item.id === this.answerModal.prayerId);
+        if (!p) return;
+        const body = document.getElementById('modal-body');
+        if (!body) return;
+        body.innerHTML = this.buildAnswerLogModalHtml(p);
+        this.bindAnswerLogModalEvents();
+    },
 
-        form.onsubmit = async (e) => {
-            e.preventDefault();
-            const content = contentEl.value.trim();
-            if (!content) {
-                alert('응답·간증 내용을 입력해 주세요.');
-                return;
-            }
-            const submitBtn = form.querySelector('.submit-btn');
-            if (submitBtn) submitBtn.disabled = true;
+    bindAnswerLogModalEvents() {
+        const body = document.getElementById('modal-body');
+        if (!body || !this.answerModal) return;
+        const prayerId = this.answerModal.prayerId;
 
-            try {
-                await store.update(id, {
-                    answered: true,
-                    answerContent: content,
-                    answerDate: document.getElementById('answer-date').value
+        const addForm = document.getElementById('al-add-form');
+        const dateEl = document.getElementById('al-add-date');
+        if (addForm) {
+            if (dateEl) {
+                dateEl.addEventListener('change', () => {
+                    if (this.answerModal && isDateStr(dateEl.value)) this.answerModal.addDate = dateEl.value;
                 });
-                this.closeModal();
-                this.showToast('응답을 기록했습니다');
-                await this.reloadAndRender();
-            } catch (err) {
-                console.error('응답 저장 실패:', err);
-                if (submitBtn) submitBtn.disabled = false;
-                alert('응답 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.');
             }
-        };
+            addForm.onsubmit = async (e) => {
+                e.preventDefault();
+                const textEl = document.getElementById('al-add-text');
+                const text = (textEl ? textEl.value : '').trim();
+                if (!text) {
+                    alert('남길 내용을 입력해 주세요.');
+                    if (textEl) textEl.focus();
+                    return;
+                }
+                const date = (dateEl && isDateStr(dateEl.value)) ? dateEl.value : getTodayStr();
+                const submitBtn = addForm.querySelector('.submit-btn');
+                if (submitBtn) submitBtn.disabled = true;
+                const nextLogs = this.currentAnswerLogs().concat([{
+                    id: makeAnswerLogId(),
+                    text,
+                    date,
+                    createdAt: new Date().toISOString()
+                }]);
+                try {
+                    await this.saveAnswerLogs(prayerId, nextLogs, { addDate: date, editingId: null });
+                    this.showToast('응답 기록을 남겼습니다');
+                } catch (err) {
+                    console.error('응답 기록 저장 실패:', err);
+                    if (submitBtn) submitBtn.disabled = false;
+                    alert('응답 기록을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                }
+            };
+        }
 
-        const clearBtn = document.getElementById('clear-answer-btn');
-        if (clearBtn) clearBtn.onclick = async () => {
-            if (!confirm('응답 기록을 지우고 미응답으로 되돌릴까요?')) return;
-            try {
-                await store.update(id, { answered: false, answerContent: '', answerDate: '' });
-                this.closeModal();
-                this.showToast('응답 기록을 지웠습니다');
-                await this.reloadAndRender();
-            } catch (err) {
-                console.error('응답 기록 지우기 실패:', err);
-                alert('응답 기록을 지우지 못했습니다. 잠시 후 다시 시도해 주세요.');
-            }
-        };
+        body.querySelectorAll('.al-edit-btn').forEach(btn => {
+            btn.onclick = () => {
+                if (!this.answerModal) return;
+                this.answerModal.editingId = btn.dataset.logId;
+                this.renderAnswerLogModal();
+                const ta = document.querySelector('#modal-body .al-edit-form textarea');
+                if (ta) {
+                    ta.focus();
+                    try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (err) { /* ignore */ }
+                }
+            };
+        });
+
+        body.querySelectorAll('.al-del-btn').forEach(btn => {
+            btn.onclick = async () => {
+                const logId = btn.dataset.logId;
+                if (!confirm('이 응답 기록을 삭제할까요?')) return;
+                const nextLogs = this.currentAnswerLogs().filter(log => log.id !== logId);
+                try {
+                    await this.saveAnswerLogs(prayerId, nextLogs, { editingId: null });
+                    this.showToast('응답 기록을 삭제했습니다');
+                } catch (err) {
+                    console.error('응답 기록 삭제 실패:', err);
+                    alert('응답 기록을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                }
+            };
+        });
+
+        const editForm = body.querySelector('.al-edit-form');
+        if (editForm) {
+            const logId = editForm.dataset.logId;
+            editForm.onsubmit = async (e) => {
+                e.preventDefault();
+                const dateInput = editForm.querySelector('input[type="date"]');
+                const textInput = editForm.querySelector('textarea');
+                const text = (textInput ? textInput.value : '').trim();
+                if (!text) {
+                    alert('내용을 입력해 주세요.');
+                    if (textInput) textInput.focus();
+                    return;
+                }
+                const date = (dateInput && isDateStr(dateInput.value)) ? dateInput.value : getTodayStr();
+                const nextLogs = this.currentAnswerLogs().map(log => (log.id === logId ? { ...log, text, date } : log));
+                const saveBtn = editForm.querySelector('.submit-btn');
+                if (saveBtn) saveBtn.disabled = true;
+                try {
+                    await this.saveAnswerLogs(prayerId, nextLogs, { editingId: null });
+                    this.showToast('응답 기록을 수정했습니다');
+                } catch (err) {
+                    console.error('응답 기록 수정 실패:', err);
+                    if (saveBtn) saveBtn.disabled = false;
+                    alert('응답 기록을 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+                }
+            };
+            const cancelBtn = editForm.querySelector('.al-cancel-btn');
+            if (cancelBtn) cancelBtn.onclick = () => {
+                if (!this.answerModal) return;
+                this.answerModal.editingId = null;
+                this.renderAnswerLogModal();
+            };
+        }
+    },
+
+    // 응답 기록 저장(프리뷰 모드에서는 Firestore를 건드리지 않고 메모리만 갱신) → 모달 목록과 뒤쪽 카드 즉시 갱신
+    async saveAnswerLogs(prayerId, nextLogs, opts = {}) {
+        const sync = buildAnswerSyncFields(nextLogs);
+        const isPreview = this.previewMode || !currentUser || currentUser.uid === 'preview-user';
+        if (!isPreview) {
+            await store.update(prayerId, sync);
+        }
+        const target = this.prayers.find(item => item.id === prayerId);
+        if (target) Object.assign(target, sync);
+        if (this.answerModal) {
+            if (typeof opts.editingId !== 'undefined') this.answerModal.editingId = opts.editingId;
+            if (isDateStr(opts.addDate)) this.answerModal.addDate = opts.addDate;
+        }
+        if (this.view === 'past') {
+            this.renderPast();
+        } else {
+            this.renderNotebook();
+        }
+        this.renderAnswerLogModal();
+        return sync;
     },
 
     // ---------- 공유된 기도 제목 (기도 초대장) ----------
@@ -1400,7 +1682,7 @@ const UI = {
                                 <span class="ss-val"><strong>${myCount}</strong><span class="ss-unit">회</span></span>
                             </div>
                             <div class="ss-cell together">
-                                <span class="ss-label">함께 기도</span>
+                                <span class="ss-label">도고기도</span>
                                 <span class="ss-val"><strong id="shared-together-count">${togetherCount}</strong><span class="ss-unit">회</span></span>
                             </div>
                         </div>
@@ -1522,6 +1804,7 @@ const UI = {
 
     closeModal() {
         this.modal.classList.add('hidden');
+        this.answerModal = null;
     },
 
     showToast(message) {
@@ -1586,16 +1869,26 @@ const Utils = {
 // ---------- 미리보기 도우미 (QA·디자인 확인 전용 — Firestore에 저장하지 않음) ----------
 const SAMPLE_PRAYERS = [
     { id: 's1', title: '2027년 우리 가정이 사랑과 평안으로 가득하게 하소서', year: 2027, type: 'annual', order: 1, isPublic: 'public', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 12, prayerCount: 12, togetherCount: 4, lastPrayedDate: getTodayStr(), createdAt: '2026-12-27T00:00:00Z' },
-    { id: 's2', title: '솔루션북 사업이 하나님의 기쁨이 되는 통로가 되게 하소서', year: 2027, type: 'annual', order: 2, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 8, prayerCount: 8, togetherCount: 0, lastPrayedDate: getTodayStr(), createdAt: '2026-12-27T00:01:00Z' },
+    { id: 's2', title: '솔루션북 사업이 하나님의 기쁨이 되는 통로가 되게 하소서', year: 2027, type: 'annual', order: 2, isPublic: 'private', authorName: '도현', answered: true, answerContent: '오늘 좋은 조건으로 함께 일하기로 방향이 정해졌어요. 하나님께 감사!', answerDate: '2026-12-26', answerLogs: [
+        { id: 's2a1', text: '기도를 시작한 첫 주에 거래처에서 연락이 왔어요. 작은 문이 열렸습니다. 감사합니다.', date: '2026-12-14', createdAt: '2026-12-14T09:10:00.000Z' },
+        { id: 's2a2', text: '견적서를 보냈고, 담당 분이 다음 주에 미팅을 제안하셨어요.\n계속 기도로 준비하고 있습니다.', date: '2026-12-21', createdAt: '2026-12-21T10:30:00.000Z' },
+        { id: 's2a3', text: '오늘 좋은 조건으로 함께 일하기로 방향이 정해졌어요. 하나님께 감사!', date: '2026-12-26', createdAt: '2026-12-26T08:15:00.000Z' }
+    ], myPrayerCount: 8, prayerCount: 8, togetherCount: 0, lastPrayedDate: getTodayStr(), createdAt: '2026-12-27T00:01:00Z' },
     { id: 's3', title: '아이들이 2027년에도 믿음 안에서 건강하게 자라게 하소서', year: 2027, type: 'annual', order: 3, isPublic: 'public', authorName: '도현', answered: true, answerContent: '새 학기 첫 주부터 아이가 기도제목을 스스로 적기 시작했어요. 감사합니다!', answerDate: '2026-12-27', myPrayerCount: 15, prayerCount: 15, togetherCount: 7, lastPrayedDate: '', createdAt: '2026-12-27T00:02:00Z' },
     { id: 's4', title: '기도노트를 통해 더 많은 지인이 기도로 연결되게 하소서', year: 2027, type: 'annual', order: 4, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 3, prayerCount: 3, togetherCount: 0, lastPrayedDate: '', createdAt: '2026-12-27T00:03:00Z' },
     { id: 's5', title: '건강한 몸과 마음으로 2027년을 감사하며 보내게 하소서', year: 2027, type: 'annual', order: 5, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 5, prayerCount: 5, togetherCount: 2, lastPrayedDate: '', createdAt: '2026-12-27T00:04:00Z' },
     { id: 'p1', title: '건강한 몸과 마음으로 신앙생활 하기', year: '2025', type: 'annual', isPublic: 'public', authorName: 'DH K', answered: false, answerContent: '', answerDate: '', prayerCount: 3, togetherCount: 2, createdAt: '2026-03-01T15:04:53.476Z' },
     { id: 'p2', title: '영혼구원을 위한 기도', year: 2026, type: 'urgent', isPublic: 'private', authorName: '도현', answered: true, answerContent: '오랜 기도 끝에 가족 한 사람이 교회에 나오기 시작했습니다.', answerDate: '2026-11-20', prayerCount: 10, togetherCount: 0, createdAt: '2026-02-28T00:00:00Z' },
-    { id: 'p3', title: '세계평화를 위한 기도', year: 2026, type: 'urgent', isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', prayerCount: 6, togetherCount: 0, createdAt: '2026-02-28T00:00:00Z' }
+    { id: 'p3', title: '세계평화를 위한 기도', year: 2026, type: 'urgent', isPublic: 'private', authorName: '도현', answered: true, answerContent: '분쟁이 대화로 풀리기 시작했어요. 계속 기도 중입니다.', answerDate: '2026-10-02', answerLogs: [
+        { id: 'p3a1', text: '마음이 평안하지 않아 가족과 함께 기도하기 시작했습니다.', date: '2026-08-15', createdAt: '2026-08-15T09:00:00.000Z' },
+        { id: 'p3a2', text: '분쟁이 대화로 풀리기 시작했어요. 계속 기도 중입니다.', date: '2026-10-02', createdAt: '2026-10-02T09:00:00.000Z' }
+    ], prayerCount: 6, togetherCount: 0, createdAt: '2026-02-28T00:00:00Z' }
 ];
 
 window.__pwPreview = function (mode) {
+    UI.previewMode = true;
+    UI.answerModal = null;
+    document.getElementById('modal-overlay').classList.add('hidden');
     currentUser = { uid: 'preview-user', displayName: '도현', photoURL: '' };
     document.getElementById('btn-login').classList.add('hidden');
     document.getElementById('user-profile').classList.remove('hidden');

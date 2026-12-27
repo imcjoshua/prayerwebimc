@@ -101,8 +101,19 @@ body {
     filter: brightness(1.08);
 }
 
-.add-prayer-btn {
-    padding: 0.42rem 0.72rem;
+.nav-btn.subtle {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    padding: 0.34rem 0.55rem;
+    font-size: 0.74rem;
+}
+
+.nav-btn.subtle:hover {
+    filter: none;
+    color: var(--text-main);
+    border-color: #cbd5e1;
+    background: var(--sub-bg);
 }
 
 .user-profile {
@@ -218,31 +229,6 @@ body {
     overflow-wrap: anywhere;
 }
 
-/* 요약바 */
-.summary-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem 0.35rem;
-    margin-bottom: 0.55rem;
-}
-
-.summary-item {
-    background: var(--sub-bg);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0.24rem 0.55rem;
-    font-size: 0.73rem;
-    font-weight: 700;
-    color: var(--text-main);
-    white-space: nowrap;
-    line-height: 1.35;
-}
-
-.summary-item.blue { background: var(--primary-soft); border-color: #bfdbfe; color: #1d4ed8; }
-.summary-item.amber { background: #fffbeb; border-color: #fde68a; color: #b45309; }
-.summary-item.green { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
-.summary-item.indigo { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
-
 /* 토스트 */
 .toast {
     position: fixed;
@@ -290,19 +276,6 @@ body {
         radial-gradient(circle at 90% 96%, rgba(254, 240, 138, 0.45), transparent 48%),
         linear-gradient(160deg, #eff6ff 0%, #ffffff 55%, #fefce8 100%);
     box-shadow: 0 8px 22px rgba(37, 99, 235, 0.08);
-}
-
-.onboard-eyebrow {
-    display: inline-block;
-    font-size: 0.7rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: var(--primary);
-    background: var(--primary-soft);
-    border: 1px solid #bfdbfe;
-    border-radius: 999px;
-    padding: 0.2rem 0.6rem;
-    margin-bottom: 0.45rem;
 }
 
 .onboard-q {
@@ -599,78 +572,24 @@ body {
 /* ---------- 2027년 기도노트 (메인) ---------- */
 .notebook-view,
 .past-view {
-    padding: 0.75rem 0.85rem 1.4rem;
+    padding: 0.65rem 0.85rem 1.4rem;
 }
 
-.nb-header {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 0.5rem 0.75rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.55rem;
-}
-
-.nb-head-copy { min-width: 0; }
-
-.nb-title {
-    margin: 0;
-    font-size: 1.16rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1.25;
-    color: var(--text-main);
-}
-
-.nb-lead {
-    margin: 0.15rem 0 0;
-    font-size: 0.74rem;
-    color: var(--text-muted);
-    line-height: 1.4;
-    word-break: keep-all;
-}
-
-.nb-tabs {
-    display: flex;
-    gap: 0.22rem;
-    background: var(--bg-soft);
-    padding: 0.22rem;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-}
-
-.nb-tab {
-    flex: 0 0 auto;
-    padding: 0.36rem 0.62rem;
-    border: none;
-    background: transparent;
-    border-radius: 8px;
-    font-family: var(--font-family);
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-.nb-tab.active {
-    background: #ffffff;
-    color: var(--primary);
-    box-shadow: var(--shadow-sm);
+.notebook-view {
+    padding-top: 0.8rem;
 }
 
 .prayer-list {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 0.55rem;
+    gap: 0.6rem;
 }
 
 .pcard {
     border: 1px solid var(--border);
     background: #ffffff;
-    border-radius: 12px;
-    padding: 0.55rem 0.65rem 0.5rem;
+    border-radius: 14px;
+    padding: 0.8rem 0.95rem 0.9rem;
     box-shadow: var(--shadow-sm);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -680,57 +599,154 @@ body {
     border-color: #d1fae5;
 }
 
-.pcard-head {
+.pcard-top {
     display: flex;
-    align-items: flex-start;
-    gap: 0.45rem;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    margin-bottom: 0.1rem;
 }
 
 .pcard-no {
-    flex: none;
-    width: 24px;
-    height: 24px;
-    border-radius: 8px;
-    background: var(--primary-soft);
-    border: 1px solid #bfdbfe;
-    color: var(--primary);
     font-size: 0.78rem;
-    font-weight: 800;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: 1px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 0.05em;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
 }
 
 .pcard-title {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 1.36rem;
     font-weight: 700;
-    line-height: 1.34;
-    flex: 1;
-    min-width: 0;
+    line-height: 1.48;
+    letter-spacing: -0.01em;
+    color: #111827;
     word-break: keep-all;
     overflow-wrap: anywhere;
 }
 
+.p-answer-line {
+    margin-top: 0.55rem;
+    padding: 0.4rem 0.55rem;
+    border-left: 3px solid var(--success);
+    border-radius: 0 6px 6px 0;
+    background: #f0fdf4;
+    color: #166534;
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.answer-tag {
+    display: inline-block;
+    margin-right: 0.35rem;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #15803d;
+}
+
+.answer-line-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* 카드 오른쪽 위 ⋯ 메뉴 */
+.pcard-menu-wrap {
+    position: relative;
+    flex: none;
+}
+
+.btn-more {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: #94a3b8;
+    font-family: var(--font-family);
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.btn-more:hover,
+.btn-more[aria-expanded="true"] {
+    background: var(--bg-soft);
+    color: var(--text-main);
+}
+
+.pcard-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 40;
+    width: 192px;
+    max-width: calc(100vw - 2.5rem);
+    padding: 0.3rem;
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.pcard-menu-status {
+    padding: 0.22rem 0.55rem 0.34rem;
+    margin-bottom: 0.12rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    line-height: 1.3;
+}
+
+.menu-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 0.48rem 0.55rem;
+    border-radius: 8px;
+    font-family: var(--font-family);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-main);
+    text-align: left;
+    line-height: 1.3;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.1s ease;
+}
+
+.menu-item:hover { background: var(--bg-soft); }
+.menu-item.danger { color: #b91c1c; }
+.menu-item.danger:hover { background: #fef2f2; }
+
 .pcard-pray {
     display: flex;
     align-items: stretch;
-    gap: 0.4rem;
-    margin-top: 0.45rem;
+    gap: 0.45rem;
+    margin-top: 0.7rem;
 }
 
 .btn-prayed {
     flex: none;
-    min-height: 44px;
-    padding: 0 0.78rem;
-    border-radius: 10px;
+    min-height: 48px;
+    padding: 0 0.9rem;
+    border-radius: 11px;
     border: none;
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     color: #ffffff;
     font-family: var(--font-family);
-    font-size: 0.84rem;
+    font-size: 0.9rem;
     font-weight: 800;
     letter-spacing: -0.01em;
     display: inline-flex;
@@ -818,29 +834,6 @@ body {
     color: var(--text-muted);
 }
 
-.pcard-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.3rem 0.5rem;
-    flex-wrap: wrap;
-    border-top: 1px dashed var(--border);
-    margin-top: 0.4rem;
-    padding-top: 0.35rem;
-}
-
-.pcard-total {
-    font-size: 0.69rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    white-space: nowrap;
-}
-
-.pcard-total strong {
-    color: var(--text-main);
-    font-weight: 800;
-}
-
 .pcard-actions {
     display: flex;
     align-items: center;
@@ -851,28 +844,82 @@ body {
 
 .nb-footer-actions {
     display: flex;
-    justify-content: center;
-    margin-top: 0.65rem;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.85rem;
 }
 
 .btn-add-2027 {
     width: 100%;
     max-width: 420px;
-    min-height: 44px;
+    min-height: 42px;
     border-radius: 12px;
-    border: 1.5px dashed #93c5fd;
-    background: #f8fbff;
-    color: var(--primary);
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--text-main);
     font-family: var(--font-family);
-    font-size: 0.88rem;
-    font-weight: 800;
+    font-size: 0.85rem;
+    font-weight: 700;
     cursor: pointer;
-    transition: border-color 0.12s ease, background-color 0.12s ease;
+    transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
 }
 
-.btn-add-2027:hover { border-color: var(--primary); background: var(--primary-soft); }
+.btn-add-2027:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
 
-/* ---------- 지난 기도 ---------- */
+.btn-past-link {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-family);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+    line-height: 1.3;
+    transition: color 0.12s ease;
+}
+
+.btn-past-link:hover { color: var(--primary); }
+
+/* ---------- 이전 기도제목 ---------- */
+.past-header {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.55rem;
+}
+
+.back-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 0.32rem 0.68rem;
+    font-family: var(--font-family);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.back-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+
+.past-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--text-main);
+}
+
 .past-toolbar {
     display: flex;
     align-items: center;
@@ -1669,9 +1716,6 @@ body {
     .past-view {
         padding: 1rem 1.4rem 1.8rem;
     }
-
-    .nb-title { font-size: 1.28rem; }
-    .nb-lead { font-size: 0.78rem; }
 
     .prayer-list,
     .past-list {

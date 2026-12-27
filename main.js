@@ -23,6 +23,8 @@ const googleProvider = new firebase.auth.GoogleAuthProvider();
 // ---------- 상수 ----------
 const TARGET_YEAR = 2027;        // 지금 화면의 중심이 되는 연도 (2027년 기도노트)
 const MAX_ONBOARD_COUNT = 30;    // 첫 진입에서 정할 수 있는 기도제목 최대 개수
+const PAST_YEAR_MIN = 1980;      // 이전 기도제목에서 고를 수 있는 가장 이른 연도
+const PAST_YEAR_MAX = 2026;      // 이전 기도제목에서 고를 수 있는 가장 늦은 연도
 
 // ---------- 날짜 · 공통 유틸 ----------
 // 로컬 시간대 기준 YYYY-MM-DD 문자열
@@ -316,8 +318,8 @@ function getUserDisplayName(user) {
 
 // UI 관리자
 const UI = {
-    view: 'notebook',          // 'notebook' (2027년 기도노트) | 'past' (지난 기도)
-    pastYearFilter: 'all',     // 'all' | '2026' | '2025' | ...
+    view: 'notebook',          // 'notebook' (2027년 기도노트) | 'past' (이전 기도제목)
+    pastYearFilter: 'all',     // 'all' | 연도 문자열 | 'none'
     prayers: [],
     prayers2027: [],
     pastPrayers: [],
@@ -330,7 +332,6 @@ const UI = {
         this.modal = document.getElementById('modal-overlay');
         const loginBtn = document.getElementById('btn-login');
         const logoutBtn = document.getElementById('btn-logout');
-        const addBtn = document.getElementById('btn-add-prayer');
 
         if (!this.main || !this.modal || !loginBtn) {
             console.error('필수 DOM 요소를 찾을 수 없습니다.');
@@ -361,30 +362,13 @@ const UI = {
             logoutBtn.onclick = () => auth.signOut();
         }
 
-        // 상단바의 '+ 기도제목' 버튼
-        if (addBtn) {
-            addBtn.addEventListener('click', async (e) => {
-                e.preventDefault();
-                if (!currentUser) {
-                    this.showToast('로그인 후 기도제목을 추가할 수 있어요');
-                    return;
-                }
-                const url = new URL(window.location);
-                if (url.searchParams.has('share')) {
-                    url.searchParams.delete('share');
-                    window.history.pushState({}, '', url);
-                    this.view = 'notebook';
-                    await this.renderHome();
-                    this.openPrayerForm2027(null);
-                    return;
-                }
-                if (this.view === 'past') {
-                    this.openPastForm(null);
-                    return;
-                }
-                this.openPrayerForm2027(null);
-            });
-        }
+        // 카드 ⋯ 메뉴: 카드 바깥을 클릭하거나 ESC를 누르면 닫힌다.
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest || !e.target.closest('.pcard-menu-wrap')) this.closeCardMenus();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') this.closeCardMenus();
+        });
 
         // 인증 상태 변경 감지
         auth.onAuthStateChanged(user => {
@@ -534,7 +518,6 @@ const UI = {
         this.main.innerHTML = `
             <section class="onboard-view" aria-label="2027년 기도제목 정하기">
                 <div class="onboard-hero">
-                    <span class="onboard-eyebrow">2027년 기도노트</span>
                     <h1 class="onboard-q">2027년, 몇 개의 기도제목을 정하셨나요?</h1>
                     <p class="onboard-sub">숫자를 고르면 그만큼 기도제목 칸이 열립니다. 정한 기도제목은 다음에 들어오면 바로 보이고, 기도 버튼을 누르면 내 기도·함께 기도 횟수가 나란히 쌓입니다.</p>
                 </div>
@@ -565,7 +548,7 @@ const UI = {
                 </div>
 
                 <div class="onboard-past-link">
-                    <button type="button" class="link-btn" id="ob-to-past">지난 기도(2026·2025) 보러 가기 →</button>
+                    <button type="button" class="link-btn" id="ob-to-past">이전 기도제목 보러 가기 →</button>
                 </div>
             </section>
         `;
@@ -710,64 +693,24 @@ const UI = {
         }
     },
 
-    // ---------- 공통 탭 헤더 ----------
-    viewHeader(active, title, lead) {
-        const isNb = active === 'notebook';
-        const isPast = active === 'past';
-        return `
-            <header class="nb-header">
-                <div class="nb-head-copy">
-                    <h1 class="nb-title">${escapeHtml(title)}</h1>
-                    <p class="nb-lead">${lead}</p>
-                </div>
-                <div class="nb-tabs" role="tablist" aria-label="기도노트 탭">
-                    <button type="button" class="nb-tab ${isNb ? 'active' : ''}" data-view="notebook" role="tab" aria-selected="${isNb ? 'true' : 'false'}">2027년 기도노트</button>
-                    <button type="button" class="nb-tab ${isPast ? 'active' : ''}" data-view="past" role="tab" aria-selected="${isPast ? 'true' : 'false'}">지난 기도(2026·2025)</button>
-                </div>
-            </header>
-        `;
-    },
-
-    bindTabs() {
-        this.main.querySelectorAll('.nb-tab').forEach(tab => {
-            tab.onclick = () => {
-                const next = tab.dataset.view;
-                if (next === this.view) return;
-                this.view = next;
-                this.renderLoggedInView();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            };
-        });
-    },
-
     // ---------- 메인: 2027년 기도노트 ----------
+    // 기도제목이 주인공. 요약·탭·부제 없이 카드와 기도하기 버튼만 조용하게 보여 준다.
     renderNotebook() {
         const list = this.prayers2027;
-        const todayStr = getTodayStr();
-        const doneToday = list.filter(p => p.lastPrayedDate === todayStr).length;
-        const streak = getStreak(list);
-        const answered = list.filter(p => p.answered === true).length;
-        const myTotal = list.reduce((s, p) => s + getMyCount(p), 0);
-        const tgTotal = list.reduce((s, p) => s + getTogetherCount(p), 0);
+        const pastCount = this.pastPrayers.length;
+        const pastLabel = pastCount > 0
+            ? `이전 기도제목 (${pastCount}) →`
+            : '이전 기도제목 →';
 
         this.main.innerHTML = `
-            <section class="notebook-view" aria-label="2027년 기도노트">
-                ${this.viewHeader('notebook', '2027년 기도노트', `기도제목 ${list.length}개 · 기도 버튼을 누르면 내 기도와 함께 기도가 나란히 쌓여요.`)}
-
-                <div class="summary-bar" id="nb-summary" aria-label="2027년 기도 요약">
-                    <span class="summary-item blue" id="sum-today">오늘 기도 ${doneToday} / ${list.length}</span>
-                    <span class="summary-item amber" id="sum-streak">🔥 ${streak}일 연속</span>
-                    <span class="summary-item green" id="sum-answered">응답 ${answered}건</span>
-                    <span class="summary-item" id="sum-my">🙏 내 기도 ${myTotal}회</span>
-                    <span class="summary-item indigo" id="sum-together">🤝 함께 기도 ${tgTotal}회</span>
-                </div>
-
+            <section class="notebook-view" aria-label="2027년 기도 목록">
                 <div class="prayer-list" id="home-prayer-list">
                     ${list.map((p, i) => this.createPrayerCard(p, i + 1)).join('')}
                 </div>
 
                 <div class="nb-footer-actions">
-                    <button type="button" class="btn-add-2027" id="btn-add-2027">+ 2027년 기도제목 추가</button>
+                    <button type="button" class="btn-add-2027" id="btn-add-2027">+ 기도제목 추가</button>
+                    <button type="button" class="btn-past-link" id="btn-go-past">${pastLabel}</button>
                 </div>
             </section>
         `;
@@ -780,21 +723,31 @@ const UI = {
         const isPublic = p.isPublic === 'public';
         const my = getMyCount(p);
         const tg = getTogetherCount(p);
-        const total = my + tg;
-        const hasAnswer = !!(p.answerContent || p.answerDate);
+        const noLabel = String(no).padStart(2, '0');
 
         return `
             <article class="pcard ${isAnswered ? 'answered' : ''}" id="prayer-${p.id}" data-id="${p.id}">
-                <div class="pcard-head">
-                    <span class="pcard-no" aria-label="${no}번 기도제목">${no}</span>
-                    <h3 class="pcard-title">${escapeHtml(p.title)}</h3>
-                    <span class="vis-chip ${isPublic ? 'pub' : 'priv'}">${isPublic ? '공개' : '비공개'}</span>
+                <div class="pcard-top">
+                    <span class="pcard-no" aria-label="${no}번 기도제목">${noLabel}</span>
+                    <div class="pcard-menu-wrap">
+                        <button type="button" class="btn-more" data-id="${p.id}" aria-haspopup="menu" aria-expanded="false" aria-label="${no}번 기도제목 메뉴">⋯</button>
+                        <div class="pcard-menu hidden" role="menu" aria-label="${no}번 기도제목 메뉴">
+                            <div class="pcard-menu-status">${isPublic ? '🌐 공개 중' : '🔒 비공개'}</div>
+                            <button type="button" class="menu-item btn-share" data-id="${p.id}" role="menuitem">🔗 공유 링크 복사</button>
+                            <button type="button" class="menu-item btn-toggle-public" data-id="${p.id}" role="menuitem">${isPublic ? '🔒 비공개로 전환' : '🌐 공개로 전환'}</button>
+                            <button type="button" class="menu-item btn-edit" data-id="${p.id}" role="menuitem">✏️ 수정</button>
+                            <button type="button" class="menu-item btn-answer" data-id="${p.id}" role="menuitem">${isAnswered ? '✅ 응답 수정' : '✅ 응답 기록'}</button>
+                            <button type="button" class="menu-item danger btn-delete" data-id="${p.id}" role="menuitem">🗑 삭제</button>
+                        </div>
+                    </div>
                 </div>
 
-                ${hasAnswer ? `
-                    <div class="p-answer-box">
-                        <span class="answer-label">응답${p.answerDate ? ` · ${escapeHtml(p.answerDate)}` : ''}</span>
-                        <span class="answer-text">${escapeHtml(p.answerContent || '')}</span>
+                <h3 class="pcard-title">${escapeHtml(p.title)}</h3>
+
+                ${isAnswered ? `
+                    <div class="p-answer-line">
+                        <span class="answer-tag">응답${p.answerDate ? ` · ${escapeHtml(p.answerDate)}` : ''}</span>
+                        <span class="answer-line-text">${escapeHtml(p.answerContent || '')}</span>
                     </div>
                 ` : ''}
 
@@ -813,76 +766,96 @@ const UI = {
                         </div>
                     </div>
                 </div>
-
-                <div class="pcard-foot">
-                    <span class="pcard-total">누적 <strong id="total-count-${p.id}">${total}</strong>회</span>
-                    <div class="pcard-actions">
-                        <button type="button" class="act-btn btn-share" data-id="${p.id}">🔗 공유</button>
-                        ${isPublic ? `<button type="button" class="act-btn btn-toggle-public" data-id="${p.id}" data-public="0">비공개로</button>` : ''}
-                        <button type="button" class="act-btn btn-edit" data-id="${p.id}">수정</button>
-                        <button type="button" class="act-btn btn-answer" data-id="${p.id}">${isAnswered ? '응답 수정' : '응답 기록'}</button>
-                        <button type="button" class="act-btn danger btn-delete" data-id="${p.id}">삭제</button>
-                    </div>
-                </div>
             </article>
         `;
     },
 
-    bindNotebookEvents() {
-        this.bindTabs();
+    closeCardMenus() {
+        if (!this.main) return;
+        this.main.querySelectorAll('.pcard-menu').forEach(menu => menu.classList.add('hidden'));
+        this.main.querySelectorAll('.btn-more').forEach(btn => btn.setAttribute('aria-expanded', 'false'));
+    },
 
+    bindNotebookEvents() {
         const addBtn = document.getElementById('btn-add-2027');
         if (addBtn) addBtn.onclick = () => this.openPrayerForm2027(null);
+
+        const goPastBtn = document.getElementById('btn-go-past');
+        if (goPastBtn) goPastBtn.onclick = () => {
+            this.closeCardMenus();
+            this.view = 'past';
+            this.renderLoggedInView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
 
         this.main.querySelectorAll('.btn-prayed').forEach(btn => {
             btn.onclick = () => this.onPrayClick(btn);
         });
+
+        // 카드 오른쪽 위 ⋯ 버튼으로 부수 기능 메뉴 열기/닫기
+        this.main.querySelectorAll('.btn-more').forEach(btn => {
+            btn.onclick = (e) => {
+                e.stopPropagation();
+                const wrap = btn.closest('.pcard-menu-wrap');
+                const menu = wrap ? wrap.querySelector('.pcard-menu') : null;
+                if (!menu) return;
+                const willOpen = menu.classList.contains('hidden');
+                this.closeCardMenus();
+                if (willOpen) {
+                    menu.classList.remove('hidden');
+                    btn.setAttribute('aria-expanded', 'true');
+                }
+            };
+        });
+        this.main.querySelectorAll('.pcard-menu').forEach(menu => {
+            menu.onclick = (e) => e.stopPropagation();
+        });
+
         this.main.querySelectorAll('.btn-share').forEach(btn => {
-            btn.onclick = () => this.sharePrayer(btn.dataset.id);
+            btn.onclick = () => { this.closeCardMenus(); this.sharePrayer(btn.dataset.id); };
         });
         this.main.querySelectorAll('.btn-toggle-public').forEach(btn => {
             btn.onclick = async () => {
                 const id = btn.dataset.id;
-                if (!confirm('비공개로 전환하면 기존 공유 링크로 기도제목이 보이지 않습니다. 비공개로 바꿀까요?')) return;
-                try {
-                    await store.update(id, { isPublic: 'private' });
-                    this.showToast('비공개로 전환했습니다');
-                    await this.reloadAndRender();
-                } catch (err) {
-                    console.error('비공개 전환 실패:', err);
-                    alert('변경에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+                this.closeCardMenus();
+                const target = this.prayers.find(x => x.id === id);
+                if (!target) return;
+                if (target.isPublic === 'public') {
+                    if (!confirm('비공개로 전환하면 기존 공유 링크로 기도제목이 보이지 않습니다. 비공개로 바꿀까요?')) return;
+                    try {
+                        await store.update(id, { isPublic: 'private' });
+                        this.showToast('비공개로 전환했습니다');
+                        await this.reloadAndRender();
+                    } catch (err) {
+                        console.error('비공개 전환 실패:', err);
+                        alert('변경에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+                    }
+                } else {
+                    if (!confirm('이 기도제목을 공개로 전환할까요?\n공유 링크를 받은 사람은 기도제목과 작성자 이름을 볼 수 있어요.')) return;
+                    try {
+                        await store.update(id, { isPublic: 'public', authorName: getAuthorName() });
+                        this.showToast('공개로 전환했습니다');
+                        await this.reloadAndRender();
+                    } catch (err) {
+                        console.error('공개 전환 실패:', err);
+                        alert('변경에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+                    }
                 }
             };
         });
         this.main.querySelectorAll('.btn-edit').forEach(btn => {
             btn.onclick = () => {
+                this.closeCardMenus();
                 const p = this.prayers2027.find(x => x.id === btn.dataset.id);
                 if (p) this.openPrayerForm2027(p);
             };
         });
         this.main.querySelectorAll('.btn-answer').forEach(btn => {
-            btn.onclick = () => this.openAnswerModal(btn.dataset.id);
+            btn.onclick = () => { this.closeCardMenus(); this.openAnswerModal(btn.dataset.id); };
         });
         this.main.querySelectorAll('.btn-delete').forEach(btn => {
-            btn.onclick = () => this.onDeleteClick(btn.dataset.id);
+            btn.onclick = () => { this.closeCardMenus(); this.onDeleteClick(btn.dataset.id); };
         });
-    },
-
-    updateSummaryChips() {
-        const list = this.prayers2027;
-        const todayStr = getTodayStr();
-        const doneToday = list.filter(p => p.lastPrayedDate === todayStr).length;
-        const streak = getStreak(list);
-        const answered = list.filter(p => p.answered === true).length;
-        const myTotal = list.reduce((s, p) => s + getMyCount(p), 0);
-        const tgTotal = list.reduce((s, p) => s + getTogetherCount(p), 0);
-
-        const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-        set('sum-today', `오늘 기도 ${doneToday} / ${list.length}`);
-        set('sum-streak', `🔥 ${streak}일 연속`);
-        set('sum-answered', `응답 ${answered}건`);
-        set('sum-my', `🙏 내 기도 ${myTotal}회`);
-        set('sum-together', `🤝 함께 기도 ${tgTotal}회`);
     },
 
     async onPrayClick(btn) {
@@ -906,10 +879,7 @@ const UI = {
                 myEl.textContent = String(res.myPrayerCount);
                 bumpEl(myEl);
             }
-            const totalEl = document.getElementById(`total-count-${id}`);
-            if (totalEl) totalEl.textContent = String(res.myPrayerCount + (target ? getTogetherCount(target) : 0));
 
-            this.updateSummaryChips();
             const streak = getStreak(this.prayers2027);
             this.showToast(streak > 1
                 ? `🙏 기도했습니다 · 내 기도 ${res.myPrayerCount}회 · 🔥 ${streak}일 연속`
@@ -1048,15 +1018,13 @@ const UI = {
         };
     },
 
-    // ---------- 지난 기도(2026·2025) ----------
+    // ---------- 이전 기도제목 ----------
     renderPast() {
         const years = new Set();
         this.pastPrayers.forEach(p => {
             const y = getPrayerYear(p);
             if (y) years.add(String(y));
         });
-        years.add('2026');
-        years.add('2025');
         const sortedYears = Array.from(years).sort((a, b) => Number(b) - Number(a));
         const hasNoYear = this.pastPrayers.some(p => !getPrayerYear(p));
 
@@ -1073,8 +1041,11 @@ const UI = {
         });
 
         this.main.innerHTML = `
-            <section class="past-view" aria-label="지난 기도 기록">
-                ${this.viewHeader('past', '지난 기도 기록', '2026·2025년 등 지난 기도제목과 응답 여부를 txt처럼 간단히 남겨 두는 곳입니다.')}
+            <section class="past-view" aria-label="이전 기도제목 기록">
+                <header class="past-header">
+                    <button type="button" class="back-btn" id="btn-back-2027">← 2027년으로 돌아가기</button>
+                    <h1 class="past-title">이전 기도제목</h1>
+                </header>
 
                 <div class="past-toolbar">
                     <div class="year-chips" role="group" aria-label="연도 선택">
@@ -1082,13 +1053,13 @@ const UI = {
                         ${sortedYears.map(y => `<button type="button" class="year-chip ${filter === String(y) ? 'active' : ''}" data-year="${y}">${y}년</button>`).join('')}
                         ${hasNoYear ? `<button type="button" class="year-chip ${filter === 'none' ? 'active' : ''}" data-year="none">연도 미상</button>` : ''}
                     </div>
-                    <button type="button" class="btn-soft" id="btn-add-past">+ 지난 기도 추가</button>
+                    <button type="button" class="btn-soft" id="btn-add-past">+ 이전 기도제목 추가</button>
                 </div>
 
                 <div class="past-list" id="past-list">
                     ${filtered.length
                         ? filtered.map(p => this.createPastCard(p)).join('')
-                        : `<div class="empty-state">${filter === 'all' ? '아직 기록된 지난 기도가 없습니다.' : (filter === 'none' ? '연도 미상인 지난 기도가 없습니다.' : `${escapeHtml(filter)}년에 기록된 지난 기도가 없습니다.`)}<br><strong>+ 지난 기도 추가</strong>로 2026·2025년 기도제목과 응답을 남겨 보세요.</div>`}
+                        : `<div class="empty-state">${filter === 'all' ? '아직 기록된 이전 기도제목이 없습니다.' : (filter === 'none' ? '연도 미상인 이전 기도제목이 없습니다.' : `${escapeHtml(filter)}년에 기록된 이전 기도제목이 없습니다.`)}<br><strong>+ 이전 기도제목 추가</strong>로 이전 기도제목과 응답을 남겨 보세요.</div>`}
                 </div>
 
                 <p class="past-hint">기존에 쓰던 ‘올해의 기도 · 수시 기도’ 기록도 모두 여기에 그대로 남아 있어요.</p>
@@ -1135,7 +1106,12 @@ const UI = {
     },
 
     bindPastEvents() {
-        this.bindTabs();
+        const backBtn = document.getElementById('btn-back-2027');
+        if (backBtn) backBtn.onclick = () => {
+            this.view = 'notebook';
+            this.renderLoggedInView();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
 
         this.main.querySelectorAll('.year-chip').forEach(chip => {
             chip.onclick = () => {
@@ -1167,15 +1143,19 @@ const UI = {
         const filter = String(this.pastYearFilter);
         const defaultYear = (filter !== 'all' && filter !== 'none' && /^\d{4}$/.test(filter)) ? Number(filter) : 2026;
         const yearValue = isEdit ? (getPrayerYear(editData) || defaultYear) : defaultYear;
+        const selectedYear = Math.max(PAST_YEAR_MIN, Math.min(PAST_YEAR_MAX, Number(yearValue) || PAST_YEAR_MAX));
+        const yearOptions = Array.from({ length: PAST_YEAR_MAX - PAST_YEAR_MIN + 1 }, (_, i) => PAST_YEAR_MAX - i)
+            .map(y => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}년</option>`)
+            .join('');
         const answered = isEdit && editData.answered === true;
         const pub = isEdit && editData.isPublic === 'public';
 
-        this.showModal(isEdit ? '지난 기도 기록 수정' : '지난 기도 기록 추가', `
+        this.showModal(isEdit ? '이전 기도제목 수정' : '이전 기도제목 추가', `
             <form id="past-form">
                 <div class="form-row">
                     <div class="input-group">
                         <label for="past-year">연도</label>
-                        <input id="past-year" name="year" type="number" min="1990" max="2026" inputmode="numeric" value="${escapeHtml(String(yearValue))}" required>
+                        <select id="past-year" name="year" required>${yearOptions}</select>
                     </div>
                     <div class="input-group">
                         <label for="past-public">공개 여부</label>
@@ -1186,8 +1166,8 @@ const UI = {
                     </div>
                 </div>
                 <div class="input-group">
-                    <label for="past-title-input">지난 기도제목</label>
-                    <textarea id="past-title-input" name="title" rows="2" maxlength="200" placeholder="예: 2026년 우리 가정의 평안" required>${isEdit ? escapeHtml(editData.title) : ''}</textarea>
+                    <label for="past-title-input">기도제목</label>
+                    <textarea id="past-title-input" name="title" rows="2" maxlength="200" placeholder="예: 우리 가정의 평안" required>${isEdit ? escapeHtml(editData.title) : ''}</textarea>
                 </div>
                 <div class="input-group">
                     <label class="check-label"><input type="checkbox" id="past-answered" name="answered" ${answered ? 'checked' : ''}> 응답 받음</label>
@@ -1196,7 +1176,7 @@ const UI = {
                     <label for="past-answer-input">응답 내용 (선택 · txt 기록)</label>
                     <textarea id="past-answer-input" name="answerContent" rows="4" maxlength="2000" placeholder="응답 여부와 내용을 자유롭게 적어 주세요">${isEdit ? escapeHtml(editData.answerContent || '') : ''}</textarea>
                 </div>
-                <button type="submit" class="submit-btn">${isEdit ? '수정 저장' : '지난 기도 등록'}</button>
+                <button type="submit" class="submit-btn">${isEdit ? '수정 저장' : '이전 기도제목 등록'}</button>
             </form>
         `);
 
@@ -1207,8 +1187,8 @@ const UI = {
         form.onsubmit = async (e) => {
             e.preventDefault();
             const yearNum = parseInt(document.getElementById('past-year').value, 10);
-            if (!Number.isFinite(yearNum) || yearNum < 1900 || yearNum > 2026) {
-                alert('지난 기도 연도는 2026년 이하로 입력해 주세요.\n2027년 기도제목은 메인 화면의 + 기도제목으로 추가합니다.');
+            if (!Number.isFinite(yearNum) || yearNum < PAST_YEAR_MIN || yearNum > PAST_YEAR_MAX) {
+                alert(`이전 기도제목 연도는 ${PAST_YEAR_MIN}년~${PAST_YEAR_MAX}년 사이에서 선택해 주세요.\n2027년 기도제목은 메인 화면의 + 기도제목 추가로 등록합니다.`);
                 return;
             }
             const title = titleEl.value.trim();
@@ -1244,10 +1224,10 @@ const UI = {
                     }, currentUser.uid);
                 }
                 this.closeModal();
-                this.showToast(isEdit ? '지난 기도 기록을 수정했습니다' : '지난 기도 기록을 추가했습니다');
+                this.showToast(isEdit ? '이전 기도제목을 수정했습니다' : '이전 기도제목을 추가했습니다');
                 await this.reloadAndRender();
             } catch (err) {
-                console.error('지난 기도 저장 실패:', err);
+                console.error('이전 기도제목 저장 실패:', err);
                 if (submitBtn) submitBtn.disabled = false;
                 alert('저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
             }
@@ -1341,7 +1321,7 @@ const UI = {
             const isTarget = isTargetPrayer(p);
             const typeText = isTarget
                 ? `${TARGET_YEAR}년 기도`
-                : (p.type === 'urgent' ? '수시 기도' : (year ? `${year}년 기도` : '지난 기도'));
+                : (p.type === 'urgent' ? '수시 기도' : (year ? `${year}년 기도` : '이전 기도제목'));
             const typeClass = (isTarget || p.type !== 'urgent') ? 'annual' : 'urgent';
             const targetDate = p.type === 'urgent' ? (p.deadline || '') : (year ? `${year}년` : '');
             const myCount = getMyCount(p);

@@ -35,6 +35,61 @@ function getTodayStr(date = new Date()) {
     return `${y}-${m}-${d}`;
 }
 
+// 한국 시간(Asia/Seoul, UTC+9) 기준 YYYY-MM-DD 문자열 — 기도하기 1일 1회 기준 날짜
+// (한국은 서머타임이 없어 고정 +9시간)
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+function getKstTodayStr(date = new Date()) {
+    const kst = new Date(date.getTime() + KST_OFFSET_MS);
+    const y = kst.getUTCFullYear();
+    const m = String(kst.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(kst.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+// 기도하기 2회차 안내 문구 (도현님 원문 그대로)
+const DAILY_PRAYER_LIMIT_MESSAGE = '기도해주셔서 감사합니다. 기도카운트는 1일1회만 됩니다.';
+
+// 기도하기 1일 1회(KST · 계정당) 판정과 다음 문서 값 계산
+// - lastMyPrayerDate 가 오늘(KST)과 같으면 횟수를 올리지 않는다(counted:false).
+// - 기존 문서에 lastMyPrayerDate 가 없으면(undefined/'') 오늘 첫 클릭으로 보고 카운트한다.
+// - 다음 날(KST 00:00 이후)이면 날짜가 달라져 다시 카운트된다.
+function planPrayerPress(data, todayStr) {
+    const src = data || {};
+    const current = (src.myPrayerCount !== undefined && src.myPrayerCount !== null)
+        ? toNumber(src.myPrayerCount, 0)
+        : toNumber(src.prayerCount, 0);
+    const existingDates = Array.isArray(src.prayerDates)
+        ? src.prayerDates.filter(d => isDateStr(d))
+        : [];
+
+    if (src.lastMyPrayerDate === todayStr) {
+        return {
+            counted: false,
+            myPrayerCount: current,
+            prayerCount: current,
+            lastPrayedDate: isDateStr(src.lastPrayedDate) ? src.lastPrayedDate : '',
+            lastMyPrayerDate: src.lastMyPrayerDate,
+            prayerDates: existingDates
+        };
+    }
+
+    let dates = existingDates.filter(d => d !== todayStr);
+    dates.push(todayStr);
+    dates.sort();
+    // 최근 365일만 유지
+    if (dates.length > 365) dates = dates.slice(dates.length - 365);
+
+    const nextCount = current + 1;
+    return {
+        counted: true,
+        myPrayerCount: nextCount,
+        prayerCount: nextCount,
+        lastPrayedDate: todayStr,
+        lastMyPrayerDate: todayStr,
+        prayerDates: dates
+    };
+}
+
 function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;',
@@ -73,23 +128,24 @@ function collectPrayerDates(prayers) {
     return dates;
 }
 
-// 오늘 또는 어제부터 이어진 연속 기도 일수
-function getStreak(prayers) {
+// 오늘 또는 어제부터 이어진 연속 기도 일수 (KST 날짜 기준)
+function getStreak(prayers, now = new Date()) {
     const dates = collectPrayerDates(prayers);
     if (!dates.size) return 0;
 
-    const now = new Date();
-    const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const kst = new Date(now.getTime() + KST_OFFSET_MS);
+    let cursorMs = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
+    const dayStr = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-    if (!dates.has(getTodayStr(cursor))) {
-        cursor.setDate(cursor.getDate() - 1);
-        if (!dates.has(getTodayStr(cursor))) return 0;
+    if (!dates.has(dayStr(cursorMs))) {
+        cursorMs -= 24 * 60 * 60 * 1000;
+        if (!dates.has(dayStr(cursorMs))) return 0;
     }
 
     let streak = 0;
-    while (dates.has(getTodayStr(cursor))) {
+    while (dates.has(dayStr(cursorMs))) {
         streak += 1;
-        cursor.setDate(cursor.getDate() - 1);
+        cursorMs -= 24 * 60 * 60 * 1000;
     }
     return streak;
 }
@@ -289,6 +345,7 @@ class PrayerStore {
                 myPrayerCount: 0,
                 prayerDates: [],
                 lastPrayedDate: '',
+                lastMyPrayerDate: '',
                 togetherCount: 0,
                 ...prayer
             };
@@ -302,10 +359,12 @@ class PrayerStore {
         }
     }
 
-    // 기도 버튼: 누를 때마다 내 기도 횟수(myPrayerCount) +1, 오늘 날짜도 기록
-    // (기존 문서에 남아 있는 prayerCount도 같은 값으로 함께 맞춰 준다)
+    // 기도 버튼: 계정당 1일 1회(KST 기준)만 내 기도 횟수(myPrayerCount) +1
+    // - 오늘(KST) 이미 눌렀으면(lastMyPrayerDate === 오늘) 문서를 쓰지 않고 counted:false 반환
+    // - 기존 문서에 lastMyPrayerDate 가 없어도 첫 클릭은 통과한다
+    // - 기존 문서에 남아 있는 prayerCount도 같은 값으로 함께 맞춰 준다
     async pressPrayed(id) {
-        const todayStr = getTodayStr();
+        const todayStr = getKstTodayStr();
         const docRef = db.collection(this.collection).doc(id);
         let result = null;
 
@@ -314,33 +373,17 @@ class PrayerStore {
                 const doc = await transaction.get(docRef);
                 if (!doc.exists) throw new Error('Document does not exist!');
 
-                const data = doc.data() || {};
-                const current = (data.myPrayerCount !== undefined && data.myPrayerCount !== null)
-                    ? toNumber(data.myPrayerCount, 0)
-                    : toNumber(data.prayerCount, 0);
-                const existingDates = Array.isArray(data.prayerDates)
-                    ? data.prayerDates.filter(d => isDateStr(d))
-                    : [];
-
-                let dates = existingDates.filter(d => d !== todayStr);
-                dates.push(todayStr);
-                dates.sort();
-                // 최근 365일만 유지
-                if (dates.length > 365) dates = dates.slice(dates.length - 365);
-
-                const nextCount = current + 1;
-                transaction.update(docRef, {
-                    myPrayerCount: nextCount,
-                    prayerCount: nextCount,
-                    lastPrayedDate: todayStr,
-                    prayerDates: dates
-                });
-                result = {
-                    myPrayerCount: nextCount,
-                    prayerCount: nextCount,
-                    prayerDates: dates,
-                    lastPrayedDate: todayStr
-                };
+                const plan = planPrayerPress(doc.data() || {}, todayStr);
+                if (plan.counted) {
+                    transaction.update(docRef, {
+                        myPrayerCount: plan.myPrayerCount,
+                        prayerCount: plan.prayerCount,
+                        lastPrayedDate: plan.lastPrayedDate,
+                        lastMyPrayerDate: plan.lastMyPrayerDate,
+                        prayerDates: plan.prayerDates
+                    });
+                }
+                result = plan;
             });
             return result;
         } catch (error) {
@@ -958,13 +1001,25 @@ const UI = {
         btn.classList.add('praying');
 
         try {
-            const res = await store.pressPrayed(id);
             const target = this.prayers.find(p => p.id === id);
+            // 프리뷰 모드에서는 Firestore를 건드리지 않고 메모리에서만 같은 규칙을 적용
+            const isPreview = this.previewMode || !currentUser || currentUser.uid === 'preview-user';
+            const res = isPreview
+                ? planPrayerPress(target || {}, getKstTodayStr())
+                : await store.pressPrayed(id);
+
             if (target) {
                 target.myPrayerCount = res.myPrayerCount;
                 target.prayerCount = res.prayerCount;
                 target.prayerDates = res.prayerDates;
                 target.lastPrayedDate = res.lastPrayedDate;
+                target.lastMyPrayerDate = res.lastMyPrayerDate;
+            }
+
+            // 오늘(KST) 이미 기도한 기도제목이면 횟수를 올리지 않고 안내만 띄운다
+            if (!res.counted) {
+                this.showToast(DAILY_PRAYER_LIMIT_MESSAGE, { notice: true, duration: 3600 });
+                return;
             }
 
             const myEl = document.getElementById(`my-count-${id}`);
@@ -1807,17 +1862,18 @@ const UI = {
         this.answerModal = null;
     },
 
-    showToast(message) {
+    showToast(message, opts = {}) {
         const el = document.getElementById('toast');
         if (!el) return;
         el.textContent = message;
+        el.classList.toggle('toast-notice', !!opts.notice);
         el.classList.remove('hidden');
         el.classList.add('show');
         clearTimeout(this._toastTimer);
         this._toastTimer = setTimeout(() => {
             el.classList.remove('show');
             el.classList.add('hidden');
-        }, 2400);
+        }, opts.duration || 2400);
     }
 };
 
@@ -1868,15 +1924,15 @@ const Utils = {
 
 // ---------- 미리보기 도우미 (QA·디자인 확인 전용 — Firestore에 저장하지 않음) ----------
 const SAMPLE_PRAYERS = [
-    { id: 's1', title: '2027년 우리 가정이 사랑과 평안으로 가득하게 하소서', year: 2027, type: 'annual', order: 1, isPublic: 'public', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 12, prayerCount: 12, togetherCount: 4, lastPrayedDate: getTodayStr(), createdAt: '2026-12-27T00:00:00Z' },
+    { id: 's1', title: '2027년 우리 가정이 사랑과 평안으로 가득하게 하소서', year: 2027, type: 'annual', order: 1, isPublic: 'public', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 12, prayerCount: 12, togetherCount: 4, lastPrayedDate: getKstTodayStr(), lastMyPrayerDate: getKstTodayStr(), createdAt: '2026-12-27T00:00:00Z' },
     { id: 's2', title: '솔루션북 사업이 하나님의 기쁨이 되는 통로가 되게 하소서', year: 2027, type: 'annual', order: 2, isPublic: 'private', authorName: '도현', answered: true, answerContent: '오늘 좋은 조건으로 함께 일하기로 방향이 정해졌어요. 하나님께 감사!', answerDate: '2026-12-26', answerLogs: [
         { id: 's2a1', text: '기도를 시작한 첫 주에 거래처에서 연락이 왔어요. 작은 문이 열렸습니다. 감사합니다.', date: '2026-12-14', createdAt: '2026-12-14T09:10:00.000Z' },
         { id: 's2a2', text: '견적서를 보냈고, 담당 분이 다음 주에 미팅을 제안하셨어요.\n계속 기도로 준비하고 있습니다.', date: '2026-12-21', createdAt: '2026-12-21T10:30:00.000Z' },
         { id: 's2a3', text: '오늘 좋은 조건으로 함께 일하기로 방향이 정해졌어요. 하나님께 감사!', date: '2026-12-26', createdAt: '2026-12-26T08:15:00.000Z' }
-    ], myPrayerCount: 8, prayerCount: 8, togetherCount: 0, lastPrayedDate: getTodayStr(), createdAt: '2026-12-27T00:01:00Z' },
-    { id: 's3', title: '아이들이 2027년에도 믿음 안에서 건강하게 자라게 하소서', year: 2027, type: 'annual', order: 3, isPublic: 'public', authorName: '도현', answered: true, answerContent: '새 학기 첫 주부터 아이가 기도제목을 스스로 적기 시작했어요. 감사합니다!', answerDate: '2026-12-27', myPrayerCount: 15, prayerCount: 15, togetherCount: 7, lastPrayedDate: '', createdAt: '2026-12-27T00:02:00Z' },
-    { id: 's4', title: '기도노트를 통해 더 많은 지인이 기도로 연결되게 하소서', year: 2027, type: 'annual', order: 4, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 3, prayerCount: 3, togetherCount: 0, lastPrayedDate: '', createdAt: '2026-12-27T00:03:00Z' },
-    { id: 's5', title: '건강한 몸과 마음으로 2027년을 감사하며 보내게 하소서', year: 2027, type: 'annual', order: 5, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 5, prayerCount: 5, togetherCount: 2, lastPrayedDate: '', createdAt: '2026-12-27T00:04:00Z' },
+    ], myPrayerCount: 8, prayerCount: 8, togetherCount: 0, lastPrayedDate: getKstTodayStr(), lastMyPrayerDate: '', createdAt: '2026-12-27T00:01:00Z' },
+    { id: 's3', title: '아이들이 2027년에도 믿음 안에서 건강하게 자라게 하소서', year: 2027, type: 'annual', order: 3, isPublic: 'public', authorName: '도현', answered: true, answerContent: '새 학기 첫 주부터 아이가 기도제목을 스스로 적기 시작했어요. 감사합니다!', answerDate: '2026-12-27', myPrayerCount: 15, prayerCount: 15, togetherCount: 7, lastPrayedDate: '', lastMyPrayerDate: '', createdAt: '2026-12-27T00:02:00Z' },
+    { id: 's4', title: '기도노트를 통해 더 많은 지인이 기도로 연결되게 하소서', year: 2027, type: 'annual', order: 4, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 3, prayerCount: 3, togetherCount: 0, lastPrayedDate: '', lastMyPrayerDate: '', createdAt: '2026-12-27T00:03:00Z' },
+    { id: 's5', title: '건강한 몸과 마음으로 2027년을 감사하며 보내게 하소서', year: 2027, type: 'annual', order: 5, isPublic: 'private', authorName: '도현', answered: false, answerContent: '', answerDate: '', myPrayerCount: 5, prayerCount: 5, togetherCount: 2, lastPrayedDate: '', lastMyPrayerDate: '', createdAt: '2026-12-27T00:04:00Z' },
     { id: 'p1', title: '건강한 몸과 마음으로 신앙생활 하기', year: '2025', type: 'annual', isPublic: 'public', authorName: 'DH K', answered: false, answerContent: '', answerDate: '', prayerCount: 3, togetherCount: 2, createdAt: '2026-03-01T15:04:53.476Z' },
     { id: 'p2', title: '영혼구원을 위한 기도', year: 2026, type: 'urgent', isPublic: 'private', authorName: '도현', answered: true, answerContent: '오랜 기도 끝에 가족 한 사람이 교회에 나오기 시작했습니다.', answerDate: '2026-11-20', prayerCount: 10, togetherCount: 0, createdAt: '2026-02-28T00:00:00Z' },
     { id: 'p3', title: '세계평화를 위한 기도', year: 2026, type: 'urgent', isPublic: 'private', authorName: '도현', answered: true, answerContent: '분쟁이 대화로 풀리기 시작했어요. 계속 기도 중입니다.', answerDate: '2026-10-02', answerLogs: [

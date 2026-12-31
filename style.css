@@ -2110,7 +2110,7 @@ button.p-answer-box:hover { background: #e6fbf0; }
 .notify-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.3rem;
     margin-top: 0.5rem;
 }
 
@@ -2119,7 +2119,7 @@ button.p-answer-box:hover { background: #e6fbf0; }
     background: var(--sub-bg);
     color: var(--text-muted);
     border-radius: 999px;
-    padding: 0.3rem 0.6rem;
+    padding: 0.3rem 0.46rem;
     font-size: 0.74rem;
     font-weight: 700;
     font-family: var(--font-family);

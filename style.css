@@ -265,6 +265,7 @@ button.p-answer-box:hover { background: #e6fbf0; }
 .toast.show { animation: toastIn 0.2s ease; }
 /* 기도하기 1일 1회 안내처럼 두 줄이 되는 안내 토스트 */
 .toast.toast-notice {
+    width: max-content;
     border-radius: 16px;
     padding: 0.75rem 1.05rem;
     font-size: 0.86rem;

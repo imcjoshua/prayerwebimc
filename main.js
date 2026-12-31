@@ -26,6 +26,17 @@ const MAX_ONBOARD_COUNT = 30;    // 첫 진입에서 정할 수 있는 기도제
 const PAST_YEAR_MIN = 1980;      // 이전 기도제목에서 고를 수 있는 가장 이른 연도
 const PAST_YEAR_MAX = 2026;      // 이전 기도제목에서 고를 수 있는 가장 늦은 연도
 
+// ---------- 알림 ----------
+const NOTIFY_DEFAULT_TIME = '07:00';         // 기본 매일 기도 알림 시간 (KST)
+const NOTIFY_TIME_START_MIN = 6 * 60;        // 선택 시작 06:00
+const NOTIFY_TIME_END_MIN = 23 * 60;         // 선택 끝 23:00
+const NOTIFY_TIME_STEP_MIN = 30;             // 30분 간격
+const NOTIFY_QUICK_TIMES = ['07:00', '09:00', '12:00', '21:00', '22:00'];
+const NOTIFY_TZ = 'Asia/Seoul';              // 한국 시간 고정 (서머타임 없음)
+const NOTIFY_LOG_LIMIT = 20;                 // 모달에 보여 줄 최근 도고기도 알림 수
+const NOTIFY_FOOTNOTE = "앱을 닫아 둬도 울리는 폰 상단 푸시는 다음 단계에서 연결돼요. 아이폰은 사파리에서 '홈 화면에 추가' 후 열어야 알림이 와요.";
+const TOGETHER_LOG_TEXT = (title) => `누군가 「${title}」 기도를 함께 기도했어요`;
+
 // ---------- 날짜 · 공통 유틸 ----------
 // 로컬 시간대 기준 YYYY-MM-DD 문자열
 function getTodayStr(date = new Date()) {
@@ -49,6 +60,46 @@ function getKstTodayStr(date = new Date()) {
 // 기도하기 2회차 안내 문구 (도현님 원문 그대로)
 const DAILY_PRAYER_LIMIT_MESSAGE = '기도해주셔서 감사합니다. 기도카운트는 1일1회만 됩니다.';
 
+// 알림 시간 선택지: 06:00 ~ 23:00, 30분 간격 (HH:MM)
+function getNotifyTimeOptions() {
+    const list = [];
+    for (let mins = NOTIFY_TIME_START_MIN; mins <= NOTIFY_TIME_END_MIN; mins += NOTIFY_TIME_STEP_MIN) {
+        const hh = String(Math.floor(mins / 60)).padStart(2, '0');
+        const mm = String(mins % 60).padStart(2, '0');
+        list.push(`${hh}:${mm}`);
+    }
+    return list;
+}
+
+// 도고기도 기록의 createdAt(Timestamp·초 객체·문자열 모두 허용) → 밀리초
+function getLogTimeMs(value) {
+    if (!value) return 0;
+    if (typeof value.toDate === 'function') {
+        const t = value.toDate().getTime();
+        return Number.isFinite(t) ? t : 0;
+    }
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string') {
+        const t = new Date(value).getTime();
+        return Number.isFinite(t) ? t : 0;
+    }
+    if (typeof value.seconds === 'number') return value.seconds * 1000;
+    return 0;
+}
+
+// 알림 목록 시간 표기: 방금 전 / N분 전 / N시간 전 / M월 D일 (KST)
+function formatNotifyLogTime(value, nowMs = Date.now()) {
+    const ms = getLogTimeMs(value);
+    if (!ms) return '';
+    const diff = nowMs - ms;
+    if (diff >= 0 && diff < 60 * 1000) return '방금 전';
+    if (diff >= 0 && diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)}분 전`;
+    if (diff >= 0 && diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)}시간 전`;
+    const kst = new Date(ms + KST_OFFSET_MS);
+    const nowKst = new Date(nowMs + KST_OFFSET_MS);
+    const sameYear = kst.getUTCFullYear() === nowKst.getUTCFullYear();
+    return `${sameYear ? '' : `${kst.getUTCFullYear()}년 `}${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일`;
+}
 // 기도하기 1일 1회(KST · 계정당) 판정과 다음 문서 값 계산
 // - lastMyPrayerDate 가 오늘(KST)과 같으면 횟수를 올리지 않는다(counted:false).
 // - 기존 문서에 lastMyPrayerDate 가 없으면(undefined/'') 오늘 첫 클릭으로 보고 카운트한다.
@@ -426,6 +477,54 @@ class PrayerStore {
             throw error;
         }
     }
+
+    // ---------- 알림 설정 · 도고기도 알림 기록 ----------
+    async getNotificationSettings(uid) {
+        if (!uid) return null;
+        const snap = await db.collection('notification_settings').doc(uid).get();
+        return snap.exists ? (snap.data() || {}) : null;
+    }
+
+    // UI가 다루는 필드만 merge 저장 — 2단계에서 Worker가 쓰는 tokens·lastSentDate 등은 건드리지 않는다.
+    async saveNotificationSettings(uid, fields) {
+        if (!uid) return;
+        await db.collection('notification_settings').doc(uid).set({
+            ...fields,
+            tz: NOTIFY_TZ,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+    }
+
+    // 도고기도 알림 목록: ownerId == 내 uid 문서를 조회한 뒤 클라이언트에서 최신순 정렬 (복합 색인 불필요)
+    async getTogetherLogs(uid) {
+        if (!uid) return [];
+        const snapshot = await db.collection('together_logs').where('ownerId', '==', uid).get();
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    }
+
+    async markTogetherLogsRead(ids) {
+        const list = (Array.isArray(ids) ? ids : []).filter(Boolean);
+        if (!list.length) return;
+        const batch = db.batch();
+        list.forEach(id => {
+            batch.update(db.collection('together_logs').doc(id), { read: true });
+        });
+        await batch.commit();
+    }
+
+    // 공유 초대장의 '아멘' 성공 뒤 익명 도고기도 기록 생성 — 이름 등은 저장하지 않는다.
+    async addTogetherLog(prayer) {
+        if (!prayer || !prayer.id || !prayer.userId) return;
+        const title = typeof prayer.title === 'string' ? prayer.title.trim().slice(0, 200) : '';
+        if (!title) return;
+        await db.collection('together_logs').add({
+            ownerId: prayer.userId,
+            prayerId: prayer.id,
+            prayerTitle: title,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            read: false
+        });
+    }
 }
 
 const store = new PrayerStore();
@@ -454,6 +553,13 @@ const UI = {
     previewMode: false,       // __pwPreview로 띄운 QA 모드 (Firestore에 쓰지 않음)
     pendingHomeAfterLogin: false,
     _toastTimer: null,
+    notify: {
+        open: false,
+        loaded: false,
+        settings: { notifyEnabled: false, notifyTime: NOTIFY_DEFAULT_TIME, togetherNotify: false },
+        logs: [],
+        saveChain: Promise.resolve()
+    },
 
     init() {
         this.main = document.getElementById('main-content');
@@ -490,6 +596,12 @@ const UI = {
             logoutBtn.onclick = () => auth.signOut();
         }
 
+        // 🔔 알림 버튼 (로그인 상태에서만 보임)
+        const bellBtn = document.getElementById('btn-notify');
+        if (bellBtn) {
+            bellBtn.addEventListener('click', () => this.openNotifyModal());
+        }
+
         // 카드 ⋯ 메뉴: 카드 바깥을 클릭하거나 ESC를 누르면 닫힌다.
         document.addEventListener('click', (e) => {
             if (!e.target.closest || !e.target.closest('.pcard-menu-wrap')) this.closeCardMenus();
@@ -514,11 +626,15 @@ const UI = {
                         photoEl.style.display = 'none';
                     }
                 }
+                this.setNotifyBellVisible(true);
+                this.loadNotifyData();
                 this.handleInitialView();
             } else {
                 currentUser = null;
                 loginBtn.classList.remove('hidden');
                 document.getElementById('user-profile').classList.add('hidden');
+                this.setNotifyBellVisible(false);
+                this.resetNotifyState();
                 this.handleInitialView();
             }
         });
@@ -1769,6 +1885,12 @@ const UI = {
                     togetherBtn.disabled = true;
                     try {
                         await store.addTogether(p.id);
+                        // 도고기도 알림 기록 생성 — 실패해도 '함께 기도' 성공 흐름은 그대로 진행한다.
+                        try {
+                            await store.addTogetherLog(p);
+                        } catch (logErr) {
+                            console.warn('도고기도 기록 저장 실패:', logErr);
+                        }
                         localStorage.setItem(`prayed_shared_${p.id}`, '1');
                         if (countEl) {
                             const newCount = (parseInt(countEl.innerText, 10) || 0) + 1;
@@ -1850,6 +1972,249 @@ const UI = {
         }
     },
 
+    // ---------- 🔔 알림 (설정 · 도고기도 기록) ----------
+    normalizeNotifySettings(raw) {
+        const s = raw || {};
+        const time = (typeof s.notifyTime === 'string' && getNotifyTimeOptions().includes(s.notifyTime))
+            ? s.notifyTime : NOTIFY_DEFAULT_TIME;
+        return {
+            notifyEnabled: s.notifyEnabled === true,
+            notifyTime: time,
+            togetherNotify: s.togetherNotify === true
+        };
+    },
+
+    sortTogetherLogs(list) {
+        return (Array.isArray(list) ? list : [])
+            .slice()
+            .sort((a, b) => getLogTimeMs(b && b.createdAt) - getLogTimeMs(a && a.createdAt));
+    },
+
+    resetNotifyState() {
+        this.notify.settings = this.normalizeNotifySettings(null);
+        this.notify.logs = [];
+        this.notify.loaded = false;
+        this.notify.saveChain = Promise.resolve();
+        if (this.notify.open) {
+            this.notify.open = false;
+            this.closeModal();
+        }
+        this.refreshNotifyBadge();
+    },
+
+    setNotifyBellVisible(visible) {
+        const bell = document.getElementById('btn-notify');
+        if (!bell) return;
+        bell.classList.toggle('hidden', !visible);
+        if (!visible) {
+            const badge = document.getElementById('notify-badge');
+            if (badge) badge.classList.add('hidden');
+        }
+    },
+
+    getUnreadLogCount() {
+        return (this.notify.logs || []).filter(l => l && l.read === false).length;
+    },
+
+    refreshNotifyBadge() {
+        const badge = document.getElementById('notify-badge');
+        const bell = document.getElementById('btn-notify');
+        const count = this.getUnreadLogCount();
+        if (bell) {
+            bell.setAttribute('aria-label', count > 0 ? `알림 (읽지 않은 알림 ${count}개)` : '알림');
+        }
+        if (!badge) return;
+        if (count > 0) {
+            badge.textContent = count > 9 ? '9+' : String(count);
+            badge.classList.remove('hidden');
+        } else {
+            badge.textContent = '';
+            badge.classList.add('hidden');
+        }
+    },
+
+    async loadNotifyData() {
+        if (!currentUser || this.previewMode) return;
+        const uid = currentUser.uid;
+        try {
+            const raw = await store.getNotificationSettings(uid);
+            if (!currentUser || currentUser.uid !== uid) return;
+            this.notify.settings = this.normalizeNotifySettings(raw);
+        } catch (err) {
+            console.warn('알림 설정을 불러오지 못했습니다:', err);
+        }
+        try {
+            const logs = await store.getTogetherLogs(uid);
+            if (!currentUser || currentUser.uid !== uid) return;
+            this.notify.logs = this.sortTogetherLogs(logs);
+            this.notify.loaded = true;
+        } catch (err) {
+            console.warn('도고기도 알림을 불러오지 못했습니다:', err);
+        }
+        this.refreshNotifyBadge();
+    },
+
+    // 알림 설정 저장 — 연속으로 바꿔도 순서대로 마지막 값이 남도록 저장을 한 줄로 세운다.
+    saveNotifySettings(patch) {
+        this.notify.settings = { ...this.notify.settings, ...patch };
+        if (this.previewMode || !currentUser) return Promise.resolve();
+        const uid = currentUser.uid;
+        const payload = {
+            notifyEnabled: this.notify.settings.notifyEnabled,
+            notifyTime: this.notify.settings.notifyTime,
+            togetherNotify: this.notify.settings.togetherNotify
+        };
+        this.notify.saveChain = (this.notify.saveChain || Promise.resolve())
+            .catch(() => {})
+            .then(() => store.saveNotificationSettings(uid, payload))
+            .catch((err) => {
+                console.error('알림 설정 저장 실패:', err);
+                this.showToast('알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', { notice: true, duration: 3200 });
+            });
+        return this.notify.saveChain;
+    },
+
+    async openNotifyModal() {
+        if (!currentUser) return;
+        this.notify.open = true;
+        this.showModal('🔔 알림', this.buildNotifyModalHtml());
+        this.bindNotifyModal();
+        if (this.previewMode) return;
+
+        await this.loadNotifyData();
+        if (!this.notify.open) return;
+        const body = document.getElementById('modal-body');
+        if (body) {
+            body.innerHTML = this.buildNotifyModalHtml();
+            this.bindNotifyModal();
+        }
+        this.markUnreadTogetherLogs();
+    },
+
+    // 모달을 열면 미읽음 도고기도 알림을 읽음(read:true)으로 바꾸고 배지를 지운다.
+    async markUnreadTogetherLogs() {
+        if (this.previewMode || !currentUser) return;
+        const unread = (this.notify.logs || []).filter(l => l && l.read === false && l.id);
+        if (!unread.length) return;
+        unread.forEach(l => { l.read = true; });
+        this.refreshNotifyBadge();
+        try {
+            await store.markTogetherLogsRead(unread.map(l => l.id));
+        } catch (err) {
+            console.warn('도고기도 알림 읽음 처리 실패:', err);
+        }
+    },
+
+    buildNotifyModalHtml() {
+        const s = this.notify.settings || this.normalizeNotifySettings(null);
+        const logs = (this.notify.logs || []).slice(0, NOTIFY_LOG_LIMIT);
+        const timeOptions = getNotifyTimeOptions().map(t =>
+            `<option value="${t}" ${t === s.notifyTime ? 'selected' : ''}>${t}</option>`).join('');
+        const chips = NOTIFY_QUICK_TIMES.map(t =>
+            `<button type="button" class="notify-chip${t === s.notifyTime ? ' active' : ''}" data-time="${t}" aria-pressed="${t === s.notifyTime ? 'true' : 'false'}">${t}</button>`).join('');
+
+        const logItems = logs.length
+            ? logs.map(l => {
+                const title = typeof l.prayerTitle === 'string' ? l.prayerTitle : '';
+                const timeText = formatNotifyLogTime(l.createdAt);
+                return `
+                    <li class="notify-log-item">
+                        <span class="notify-log-icon" aria-hidden="true">🙏</span>
+                        <div class="notify-log-body">
+                            <p class="notify-log-text">${escapeHtml(TOGETHER_LOG_TEXT(title))}</p>
+                            ${timeText ? `<span class="notify-log-time">${escapeHtml(timeText)}</span>` : ''}
+                        </div>
+                    </li>`;
+            }).join('')
+            : '<li class="notify-log-empty">아직 도고기도 알림이 없어요.</li>';
+
+        return `
+            <div class="notify-modal">
+                <section class="notify-section">
+                    <div class="notify-row">
+                        <div class="notify-row-text">
+                            <span class="notify-label">매일 기도 알림</span>
+                            <span class="notify-desc">정한 시간에 오늘 아직 기도하지 않은 기도제목을 알려 드려요</span>
+                        </div>
+                        <label class="switch" aria-label="매일 기도 알림">
+                            <input type="checkbox" id="notify-enabled" ${s.notifyEnabled ? 'checked' : ''}>
+                            <span class="switch-track" aria-hidden="true"></span>
+                        </label>
+                    </div>
+                    <div class="notify-time-wrap${s.notifyEnabled ? '' : ' is-off'}" id="notify-time-wrap">
+                        <div class="notify-time-row">
+                            <label class="notify-time-label" for="notify-time-select">알림 시간</label>
+                            <select id="notify-time-select" class="notify-time-select">${timeOptions}</select>
+                        </div>
+                        <div class="notify-chips" role="group" aria-label="빠른 시간 선택">${chips}</div>
+                    </div>
+                </section>
+
+                <section class="notify-section">
+                    <div class="notify-row">
+                        <div class="notify-row-text">
+                            <span class="notify-label">도고기도 알림</span>
+                            <span class="notify-desc">누군가 내 기도를 함께 기도하면 알려 드려요</span>
+                        </div>
+                        <label class="switch" aria-label="도고기도 알림">
+                            <input type="checkbox" id="notify-together" ${s.togetherNotify ? 'checked' : ''}>
+                            <span class="switch-track" aria-hidden="true"></span>
+                        </label>
+                    </div>
+                </section>
+
+                <section class="notify-section">
+                    <h3 class="notify-subtitle">최근 도고기도 알림</h3>
+                    <ul class="notify-log-list" id="notify-log-list">${logItems}</ul>
+                </section>
+
+                <p class="notify-footnote">${escapeHtml(NOTIFY_FOOTNOTE)}</p>
+            </div>
+        `;
+    },
+
+    bindNotifyModal() {
+        const enabledEl = document.getElementById('notify-enabled');
+        const timeWrap = document.getElementById('notify-time-wrap');
+        const timeSelect = document.getElementById('notify-time-select');
+        const togetherEl = document.getElementById('notify-together');
+
+        if (enabledEl) {
+            enabledEl.onchange = () => {
+                const on = enabledEl.checked;
+                if (timeWrap) timeWrap.classList.toggle('is-off', !on);
+                this.saveNotifySettings({ notifyEnabled: on });
+            };
+        }
+        if (timeSelect) {
+            timeSelect.onchange = () => {
+                const time = getNotifyTimeOptions().includes(timeSelect.value) ? timeSelect.value : NOTIFY_DEFAULT_TIME;
+                this.syncNotifyChips(time);
+                this.saveNotifySettings({ notifyTime: time });
+            };
+        }
+        document.querySelectorAll('#modal-body .notify-chip').forEach(chip => {
+            chip.onclick = () => {
+                const time = chip.dataset.time;
+                if (!getNotifyTimeOptions().includes(time)) return;
+                if (timeSelect) timeSelect.value = time;
+                this.syncNotifyChips(time);
+                this.saveNotifySettings({ notifyTime: time });
+            };
+        });
+        if (togetherEl) {
+            togetherEl.onchange = () => this.saveNotifySettings({ togetherNotify: togetherEl.checked });
+        }
+    },
+
+    syncNotifyChips(time) {
+        document.querySelectorAll('#modal-body .notify-chip').forEach(chip => {
+            const active = chip.dataset.time === time;
+            chip.classList.toggle('active', active);
+            chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    },
+
     // ---------- 모달 · 토스트 ----------
     showModal(title, content) {
         document.getElementById('modal-title').innerText = title;
@@ -1860,6 +2225,7 @@ const UI = {
     closeModal() {
         this.modal.classList.add('hidden');
         this.answerModal = null;
+        this.notify.open = false;
     },
 
     showToast(message, opts = {}) {
@@ -1941,13 +2307,22 @@ const SAMPLE_PRAYERS = [
     ], prayerCount: 6, togetherCount: 0, createdAt: '2026-02-28T00:00:00Z' }
 ];
 
+const SAMPLE_TOGETHER_LOGS = [
+    { id: 'tl1', ownerId: 'preview-user', prayerId: 's1', prayerTitle: '2027년 우리 가정이 사랑과 평안으로 가득하게 하소서', read: false, createdAt: { seconds: Math.floor(Date.now() / 1000) - 60 * 12 } },
+    { id: 'tl2', ownerId: 'preview-user', prayerId: 's3', prayerTitle: '아이들이 2027년에도 믿음 안에서 건강하게 자라게 하소서', read: false, createdAt: { seconds: Math.floor(Date.now() / 1000) - 60 * 60 * 3 } },
+    { id: 'tl3', ownerId: 'preview-user', prayerId: 's1', prayerTitle: '2027년 우리 가정이 사랑과 평안으로 가득하게 하소서', read: true, createdAt: { seconds: Math.floor(Date.now() / 1000) - 60 * 60 * 26 } }
+];
+
 window.__pwPreview = function (mode) {
     UI.previewMode = true;
     UI.answerModal = null;
+    UI.notify.open = false;
     document.getElementById('modal-overlay').classList.add('hidden');
     currentUser = { uid: 'preview-user', displayName: '도현', photoURL: '' };
     document.getElementById('btn-login').classList.add('hidden');
     document.getElementById('user-profile').classList.remove('hidden');
+    const previewBell = document.getElementById('btn-notify');
+    if (previewBell) previewBell.classList.remove('hidden');
     const previewPhoto = document.getElementById('user-photo');
     if (previewPhoto) { previewPhoto.removeAttribute('src'); previewPhoto.style.display = 'none'; }
     UI.view = 'notebook';
@@ -1970,6 +2345,15 @@ window.__pwPreview = function (mode) {
         UI.setPrayers(SAMPLE_PRAYERS);
         UI.view = 'past';
         UI.renderLoggedInView();
+    } else if (mode === 'notify') {
+        UI.setPrayers(SAMPLE_PRAYERS);
+        UI.view = 'notebook';
+        UI.renderLoggedInView();
+        UI.notify.settings = { notifyEnabled: true, notifyTime: '07:00', togetherNotify: true };
+        UI.notify.logs = UI.sortTogetherLogs(SAMPLE_TOGETHER_LOGS);
+        UI.notify.loaded = true;
+        UI.refreshNotifyBadge();
+        UI.openNotifyModal();
     } else {
         UI.setPrayers(SAMPLE_PRAYERS);
         UI.view = 'notebook';
@@ -1977,7 +2361,18 @@ window.__pwPreview = function (mode) {
     }
 };
 
+// PWA: 푸시 알림 서비스워커 등록 (2단계 FCM 연결의 기반 — 캐시는 쓰지 않는다)
+function registerPushServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/firebase-messaging-sw.js').catch((err) => {
+            console.warn('Service worker registration failed:', err);
+        });
+    });
+}
+
 // 인앱 브라우저 체크 실행
 if (!Utils.checkExternalBrowser()) {
     UI.init();
+    registerPushServiceWorker();
 }

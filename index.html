@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>2027년 기도노트</title>
     <meta name="apple-mobile-web-app-title" content="2027년 기도노트">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="2027년 기도노트">
     <meta property="og:title" content="2027년 기도노트">
@@ -23,6 +28,10 @@
         <nav class="top-nav">
             <div class="nav-brand" id="go-home">2027년 기도노트</div>
             <div class="nav-actions">
+                <button type="button" id="btn-notify" class="nav-bell hidden" aria-label="알림" title="알림">
+                    <span aria-hidden="true">🔔</span>
+                    <span id="notify-badge" class="nav-bell-badge hidden" aria-hidden="true"></span>
+                </button>
                 <div id="auth-section" class="auth-section">
                     <button id="btn-login" class="nav-btn primary">GOOGLE LOGIN</button>
                     <div id="user-profile" class="user-profile hidden">

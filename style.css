@@ -2199,6 +2199,18 @@ button.p-answer-box:hover { background: #e6fbf0; }
     word-break: keep-all;
 }
 
+.notify-perm-msg {
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border-radius: 10px;
+    background: #fff4e5;
+    border: 1px solid #f5c98b;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: #8a4b00;
+    word-break: keep-all;
+}
+
 .hidden { display: none !important; }
 
 /* ---------- 넓은 화면 ---------- */

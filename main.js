@@ -34,8 +34,26 @@ const NOTIFY_TIME_STEP_MIN = 30;             // 30분 간격
 const NOTIFY_QUICK_TIMES = ['07:00', '09:00', '12:00', '21:00', '22:00'];
 const NOTIFY_TZ = 'Asia/Seoul';              // 한국 시간 고정 (서머타임 없음)
 const NOTIFY_LOG_LIMIT = 20;                 // 모달에 보여 줄 최근 도고기도 알림 수
-const NOTIFY_FOOTNOTE = "앱을 닫아 둬도 울리는 폰 상단 푸시는 다음 단계에서 연결돼요. 아이폰은 사파리에서 '홈 화면에 추가' 후 열어야 알림이 와요.";
+const NOTIFY_FOOTNOTE = "알림을 켜면 이 기기로 폰 상단 푸시가 와요. 아이폰은 사파리에서 '홈 화면에 추가' 후 홈 화면 아이콘으로 열어야 알림이 와요.";
 const TOGETHER_LOG_TEXT = (title) => `누군가 「${title}」 기도를 함께 기도했어요`;
+// Firebase 콘솔 → Cloud Messaging → 웹 푸시 인증서(VAPID) 공개 키 (공개 값)
+const FCM_VAPID_PUBLIC_KEY = 'BKv_Osoj0D7N1WnB941OQ2rXbM3gsNjHpJuux1vOtK6jlj4MLJ3ONEHhyj9Zap0zoCpkgao5rIa7KdOuM2_2Yis';
+const NOTIFY_MAX_TOKENS = 10;                // 계정당 저장하는 기기 토큰 상한
+const PUSH_NOTICE = {
+    denied: '브라우저 알림 권한이 차단돼 있어요. 주소창의 사이트 설정에서 알림을 "허용"으로 바꿔 주세요.',
+    dismissed: '알림 권한을 허용해야 푸시가 와요. 스위치를 다시 켜면 권한을 다시 묻습니다.',
+    unsupported: '이 브라우저에서는 폰 푸시를 켤 수 없어요. 안드로이드는 크롬, 아이폰은 홈 화면에 추가한 앱에서 열어 주세요.',
+    no_token: '이 기기의 알림 토큰을 받지 못했어요. 잠시 후 다시 시도해 주세요.',
+    error: '푸시 연결 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.'
+};
+
+// 이 기기 종류 (토큰 메타데이터용)
+function getPushPlatform() {
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '').toLowerCase();
+    if (ua.includes('android')) return 'android';
+    if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ipod')) return 'ios';
+    return 'web';
+}
 
 // ---------- 날짜 · 공통 유틸 ----------
 // 로컬 시간대 기준 YYYY-MM-DD 문자열
@@ -485,7 +503,7 @@ class PrayerStore {
         return snap.exists ? (snap.data() || {}) : null;
     }
 
-    // UI가 다루는 필드만 merge 저장 — 2단계에서 Worker가 쓰는 tokens·lastSentDate 등은 건드리지 않는다.
+    // UI가 다루는 필드만 merge 저장 — Worker가 쓰는 tokens·lastSentDate 등은 건드리지 않는다.
     async saveNotificationSettings(uid, fields) {
         if (!uid) return;
         await db.collection('notification_settings').doc(uid).set({
@@ -493,6 +511,45 @@ class PrayerStore {
             tz: NOTIFY_TZ,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
+    }
+
+    // 이 기기의 FCM 토큰을 notification_settings/{uid}.tokens 배열에 중복 없이 저장한다. (merge 저장)
+    async saveFcmToken(uid, token) {
+        if (!uid || !token) return;
+        const ref = db.collection('notification_settings').doc(uid);
+        const nowIso = new Date().toISOString();
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const data = snap.exists ? (snap.data() || {}) : {};
+            const list = Array.isArray(data.tokens) ? data.tokens.filter(t => t && typeof t.token === 'string') : [];
+            const next = list
+                .filter(t => t.token !== token)
+                .map(t => ({ token: t.token, platform: t.platform || 'web', updatedAt: t.updatedAt || nowIso }));
+            next.push({ token, platform: getPushPlatform(), updatedAt: nowIso });
+            tx.set(ref, {
+                tokens: next.slice(-NOTIFY_MAX_TOKENS),
+                tz: NOTIFY_TZ,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        });
+    }
+
+    // 로그아웃한 기기의 토큰을 목록에서 제거한다.
+    async removeFcmToken(uid, token) {
+        if (!uid || !token) return;
+        const ref = db.collection('notification_settings').doc(uid);
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) return;
+            const data = snap.data() || {};
+            const list = Array.isArray(data.tokens) ? data.tokens.filter(t => t && typeof t.token === 'string') : [];
+            const next = list.filter(t => t.token !== token);
+            if (next.length === list.length) return;
+            tx.set(ref, {
+                tokens: next,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+        });
     }
 
     // 도고기도 알림 목록: ownerId == 내 uid 문서를 조회한 뒤 클라이언트에서 최신순 정렬 (복합 색인 불필요)
@@ -558,6 +615,8 @@ const UI = {
         loaded: false,
         settings: { notifyEnabled: false, notifyTime: NOTIFY_DEFAULT_TIME, togetherNotify: false },
         logs: [],
+        notice: '',
+        lastPushSyncAt: 0,
         saveChain: Promise.resolve()
     },
 
@@ -593,8 +652,13 @@ const UI = {
         });
 
         if (logoutBtn) {
-            logoutBtn.onclick = () => auth.signOut();
+            logoutBtn.onclick = async () => {
+                // 로그아웃 전에 이 기기의 푸시 토큰을 정리해 다른 계정으로 남지 않게 한다.
+                try { await Push.clearOnLogout(); } catch (err) { console.warn('로그아웃 푸시 정리 실패:', err); }
+                auth.signOut();
+            };
         }
+        Push.bindForegroundMessage();
 
         // 🔔 알림 버튼 (로그인 상태에서만 보임)
         const bellBtn = document.getElementById('btn-notify');
@@ -1891,6 +1955,17 @@ const UI = {
                         } catch (logErr) {
                             console.warn('도고기도 기록 저장 실패:', logErr);
                         }
+                        // 작성자에게 도고기도 푸시 알림 요청 (실패해도 '함께 기도' 흐름에는 영향 없음)
+                        try {
+                            fetch('/api/notify-together', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ shareId: p.id }),
+                                keepalive: true
+                            }).catch(() => {});
+                        } catch (notifyErr) {
+                            console.warn('도고기도 푸시 요청 실패:', notifyErr);
+                        }
                         localStorage.setItem(`prayed_shared_${p.id}`, '1');
                         if (countEl) {
                             const newCount = (parseInt(countEl.innerText, 10) || 0) + 1;
@@ -1994,6 +2069,8 @@ const UI = {
         this.notify.settings = this.normalizeNotifySettings(null);
         this.notify.logs = [];
         this.notify.loaded = false;
+        this.notify.notice = '';
+        this.notify.lastPushSyncAt = 0;
         this.notify.saveChain = Promise.resolve();
         if (this.notify.open) {
             this.notify.open = false;
@@ -2052,6 +2129,8 @@ const UI = {
             console.warn('도고기도 알림을 불러오지 못했습니다:', err);
         }
         this.refreshNotifyBadge();
+        // 이미 알림 권한을 허용한 기기라면 토큰을 조용히 최신 상태로 맞춘다.
+        this.syncPushTokenSilently();
     },
 
     // 알림 설정 저장 — 연속으로 바꿔도 순서대로 마지막 값이 남도록 저장을 한 줄로 세운다.
@@ -2077,6 +2156,7 @@ const UI = {
     async openNotifyModal() {
         if (!currentUser) return;
         this.notify.open = true;
+        this.notify.notice = '';
         this.showModal('🔔 알림', this.buildNotifyModalHtml());
         this.bindNotifyModal();
         if (this.previewMode) return;
@@ -2168,6 +2248,7 @@ const UI = {
                     <ul class="notify-log-list" id="notify-log-list">${logItems}</ul>
                 </section>
 
+                ${this.notify.notice ? `<p class="notify-perm-msg" id="notify-perm-msg" role="alert">${escapeHtml(this.notify.notice)}</p>` : ''}
                 <p class="notify-footnote">${escapeHtml(NOTIFY_FOOTNOTE)}</p>
             </div>
         `;
@@ -2184,6 +2265,7 @@ const UI = {
                 const on = enabledEl.checked;
                 if (timeWrap) timeWrap.classList.toggle('is-off', !on);
                 this.saveNotifySettings({ notifyEnabled: on });
+                if (on) this.requestPushForSettings();
             };
         }
         if (timeSelect) {
@@ -2203,7 +2285,64 @@ const UI = {
             };
         });
         if (togetherEl) {
-            togetherEl.onchange = () => this.saveNotifySettings({ togetherNotify: togetherEl.checked });
+            togetherEl.onchange = () => {
+                this.saveNotifySettings({ togetherNotify: togetherEl.checked });
+                if (togetherEl.checked) this.requestPushForSettings();
+            };
+        }
+    },
+
+    // 알림 모달 본문만 다시 그린다 (권한 안내 문구 반영 등)
+    rerenderNotifyModalBody() {
+        if (!this.notify.open) return;
+        const body = document.getElementById('modal-body');
+        if (!body) return;
+        body.innerHTML = this.buildNotifyModalHtml();
+        this.bindNotifyModal();
+    },
+
+    // 사용자가 알림 스위치를 켰을 때(사용자 제스처 안에서) 브라우저 권한 요청 → FCM 토큰 발급 → 저장
+    async requestPushForSettings() {
+        if (this.previewMode || !currentUser) return;
+        const uid = currentUser.uid;
+        this.notify.notice = '';
+        let result;
+        try {
+            result = await Push.enable();
+        } catch (err) {
+            console.warn('푸시 토큰 발급 실패:', err);
+            result = { ok: false, reason: 'error' };
+        }
+        if (!currentUser || currentUser.uid !== uid) return;
+        if (result.ok) {
+            try {
+                await store.saveFcmToken(uid, result.token);
+            } catch (err) {
+                console.warn('푸시 토큰 저장 실패:', err);
+                this.notify.notice = PUSH_NOTICE.error;
+            }
+        } else {
+            this.notify.notice = PUSH_NOTICE[result.reason] || PUSH_NOTICE.error;
+        }
+        this.rerenderNotifyModalBody();
+    },
+
+    // 이미 권한이 허용된 기기에서 토큰을 조용히 최신 상태로 맞춘다 (권한 팝업 없음)
+    async syncPushTokenSilently() {
+        if (this.previewMode || !currentUser) return;
+        const s = this.notify.settings || {};
+        if (!s.notifyEnabled && !s.togetherNotify) return;
+        if (!Push.supported() || Push.permission() !== 'granted') return;
+        if (Date.now() - (this.notify.lastPushSyncAt || 0) < 60 * 1000) return;
+        this.notify.lastPushSyncAt = Date.now();
+        const uid = currentUser.uid;
+        try {
+            const result = await Push.enable();
+            if (result && result.ok && currentUser && currentUser.uid === uid) {
+                await store.saveFcmToken(uid, result.token);
+            }
+        } catch (err) {
+            console.warn('푸시 토큰 동기화 실패:', err);
         }
     },
 
@@ -2345,7 +2484,7 @@ window.__pwPreview = function (mode) {
         UI.setPrayers(SAMPLE_PRAYERS);
         UI.view = 'past';
         UI.renderLoggedInView();
-    } else if (mode === 'notify') {
+    } else if (mode === 'notify' || mode === 'notify-denied') {
         UI.setPrayers(SAMPLE_PRAYERS);
         UI.view = 'notebook';
         UI.renderLoggedInView();
@@ -2354,6 +2493,10 @@ window.__pwPreview = function (mode) {
         UI.notify.loaded = true;
         UI.refreshNotifyBadge();
         UI.openNotifyModal();
+        if (mode === 'notify-denied') {
+            UI.notify.notice = PUSH_NOTICE.denied;
+            UI.rerenderNotifyModalBody();
+        }
     } else {
         UI.setPrayers(SAMPLE_PRAYERS);
         UI.view = 'notebook';
@@ -2361,7 +2504,122 @@ window.__pwPreview = function (mode) {
     }
 };
 
-// PWA: 푸시 알림 서비스워커 등록 (2단계 FCM 연결의 기반 — 캐시는 쓰지 않는다)
+// ---------- 웹 푸시(FCM) 연결 도우미 ----------
+// 브라우저 알림 권한 → FCM 토큰 발급(getToken, VAPID 공개키) → notification_settings/{uid}.tokens 저장
+const Push = {
+    currentToken: null,
+    _messaging: null,
+    _onMessageBound: false,
+
+    supported() {
+        try {
+            return typeof window !== 'undefined'
+                && 'Notification' in window
+                && 'serviceWorker' in navigator
+                && typeof firebase !== 'undefined'
+                && typeof firebase.messaging === 'function';
+        } catch (err) {
+            return false;
+        }
+    },
+
+    permission() {
+        try { return ('Notification' in window) ? Notification.permission : 'unsupported'; }
+        catch (err) { return 'unsupported'; }
+    },
+
+    getMessaging() {
+        if (!this._messaging) this._messaging = firebase.messaging();
+        return this._messaging;
+    },
+
+    async getRegistration() {
+        if (!('serviceWorker' in navigator)) return null;
+        try {
+            const timeout = new Promise(resolve => setTimeout(() => resolve(null), 8000));
+            return await Promise.race([navigator.serviceWorker.ready, timeout]);
+        } catch (err) {
+            return null;
+        }
+    },
+
+    // 앱이 화면에 떠 있을 때(포그라운드) 도착한 푸시는 토스트로 보여 준다.
+    bindForegroundMessage() {
+        if (this._onMessageBound || !this.supported()) return;
+        try {
+            this.getMessaging().onMessage((payload) => {
+                const n = (payload && payload.notification) || {};
+                const d = (payload && payload.data) || {};
+                const body = n.body || d.body || '';
+                if (!body) return;
+                UI.showToast(`${n.title || '2027년 기도노트'} · ${body}`, { notice: true, duration: 4000 });
+            });
+            this._onMessageBound = true;
+        } catch (err) {
+            console.warn('포그라운드 메시지 핸들러 설정 실패:', err);
+        }
+    },
+
+    // 권한 확인/요청(사용자 제스처 안에서만 호출) → FCM 토큰 발급
+    async enable() {
+        if (!this.supported()) return { ok: false, reason: 'unsupported' };
+        if (Notification.permission === 'denied') return { ok: false, reason: 'denied' };
+        if (Notification.permission === 'default') {
+            const perm = await new Promise((resolve) => {
+                let settled = false;
+                const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+                try {
+                    const maybe = Notification.requestPermission(done);
+                    if (maybe && typeof maybe.then === 'function') maybe.then(done).catch(() => done('denied'));
+                } catch (err) {
+                    done('denied');
+                }
+            });
+            if (perm !== 'granted') return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed' };
+        }
+        const reg = await this.getRegistration();
+        if (!reg) return { ok: false, reason: 'error' };
+        const token = await this.getMessaging().getToken({
+            vapidKey: FCM_VAPID_PUBLIC_KEY,
+            serviceWorkerRegistration: reg
+        });
+        if (!token) return { ok: false, reason: 'no_token' };
+        this.currentToken = token;
+        this.bindForegroundMessage();
+        return { ok: true, token };
+    },
+
+    // 로그아웃 시 이 기기의 토큰을 FCM과 Firestore 목록에서 함께 정리한다.
+    async clearOnLogout() {
+        if (!currentUser || !this.supported()) return;
+        if (Notification.permission !== 'granted') return;
+        const uid = currentUser.uid;
+        let token = this.currentToken;
+        try {
+            if (!token) {
+                const reg = await this.getRegistration();
+                if (reg) token = await this.getMessaging().getToken({ vapidKey: FCM_VAPID_PUBLIC_KEY, serviceWorkerRegistration: reg });
+            }
+        } catch (err) {
+            console.warn('로그아웃 전 토큰 확인 실패:', err);
+        }
+        try {
+            await this.getMessaging().deleteToken();
+        } catch (err) {
+            console.warn('FCM 토큰 삭제 실패:', err);
+        }
+        this.currentToken = null;
+        if (token) {
+            try {
+                await store.removeFcmToken(uid, token);
+            } catch (err) {
+                console.warn('푸시 토큰 목록 정리 실패:', err);
+            }
+        }
+    }
+};
+
+// PWA: 푸시 알림 서비스워커 등록 (FCM 백그라운드 수신 — 캐시는 쓰지 않는다)
 function registerPushServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {

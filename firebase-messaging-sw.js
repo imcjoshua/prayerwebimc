@@ -1,6 +1,7 @@
 /* 2027년 기도노트 — Firebase Cloud Messaging 서비스워커
- * 2단계(FCM 푸시 발송 연결)를 위한 기본 뼈대입니다.
- * 캐시는 사용하지 않아 앱 파일이 오래된 캐시로 남지 않습니다. (1단계: VAPID 키 연결 전)
+ * 백그라운드 푸시 수신: notification 페이로드는 FCM SDK가 자동으로 표시하고,
+ * data 전용 메시지만 여기서 직접 띄운다. 알림을 누르면 앱 창을 열거나 포커스한다.
+ * 캐시는 사용하지 않아 앱 파일이 오래된 캐시로 남지 않습니다.
  */
 importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js');
@@ -32,8 +33,7 @@ try {
     });
   });
 } catch (err) {
-  // 1단계에서는 아무것도 하지 않습니다. (2단계에서 FCM 토큰 연결)
-  console.warn('FCM 초기화 대기:', err);
+  console.warn('FCM 초기화 실패:', err);
 }
 
 self.addEventListener('notificationclick', (event) => {

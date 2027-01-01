@@ -2326,6 +2326,156 @@ button.p-answer-box:hover { background: #e6fbf0; }
     word-break: keep-all;
 }
 
+/* ---------- 공개 기도 피드 (비로그인 첫 화면 · 익명 · 5개 + 더보기) ---------- */
+.public-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-top: 0.35rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border);
+}
+
+.public-feed-head {
+    text-align: center;
+    padding: 0 0.15rem;
+}
+
+.public-feed-heading {
+    margin: 0 0 0.2rem;
+    font-size: 1.18rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text-main);
+}
+
+.public-feed-sub {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
+.public-feed-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+}
+
+.public-feed-card {
+    border: 1px solid var(--border);
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 0.75rem 0.9rem 0.8rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.public-feed-author {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--bg-soft);
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+    line-height: 1.5;
+}
+
+.public-feed-title {
+    margin: 0.35rem 0 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    color: #111827;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.public-feed-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.public-feed-count {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.public-feed-count strong {
+    color: var(--primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.public-feed-together {
+    flex: none;
+    padding: 0.42rem 0.72rem;
+    border: none;
+    border-radius: 9px;
+    background: var(--primary);
+    color: #ffffff;
+    font-family: var(--font-family);
+    font-size: 0.78rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
+}
+
+.public-feed-together:hover { filter: brightness(1.07); }
+.public-feed-together:active { transform: scale(0.98); }
+
+.public-feed-more {
+    width: 100%;
+    padding: 0.62rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: var(--sub-bg);
+    color: var(--text-main);
+    font-family: var(--font-family);
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.public-feed-more:hover { background: var(--bg-soft); }
+
+.public-feed-empty {
+    margin: 0;
+    padding: 0.55rem 0;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+/* 작성/수정 모달: 전체 공개 토글 1줄 */
+.pf-feed-group {
+    gap: 0.15rem;
+}
+
+.pf-feed-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    min-height: 30px;
+}
+
+.modal-body .pf-feed-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.pf-feed-hint {
+    margin: 0;
+}
+
 .hidden { display: none !important; }
 
 /* ---------- 넓은 화면 ---------- */

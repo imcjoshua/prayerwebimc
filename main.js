@@ -39,6 +39,7 @@ const TOGETHER_LOG_TEXT = (title) => `누군가 「${title}」 기도를 함께 
 // Firebase 콘솔 → Cloud Messaging → 웹 푸시 인증서(VAPID) 공개 키 (공개 값)
 const FCM_VAPID_PUBLIC_KEY = 'BKv_Osoj0D7N1WnB941OQ2rXbM3gsNjHpJuux1vOtK6jlj4MLJ3ONEHhyj9Zap0zoCpkgao5rIa7KdOuM2_2Yis';
 const NOTIFY_MAX_TOKENS = 10;                // 계정당 저장하는 기기 토큰 상한
+const PUBLIC_FEED_PAGE_SIZE = 5;             // 비로그인 첫 화면 공개 기도 피드: 처음 5개 + 더보기 5개씩
 const PUSH_NOTICE = {
     denied: '브라우저 알림 권한이 차단돼 있어요. 주소창의 사이트 설정에서 알림을 "허용"으로 바꿔 주세요.',
     dismissed: '알림 권한을 허용해야 푸시가 와요. 스위치를 다시 켜면 권한을 다시 묻습니다.',
@@ -400,6 +401,15 @@ class PrayerStore {
         }
     }
 
+    // 전체 공개(isPublicFeed == true) 기도제목 목록 — 규칙에서 비로그인 포함 list 읽기 허용
+    // 복합 색인이 필요 없도록 where 하나로 받은 뒤 클라이언트에서 최신순 정렬한다.
+    async getPublicFeed() {
+        const snapshot = await db.collection(this.collection)
+            .where('isPublicFeed', '==', true)
+            .get();
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    }
+
     async save(prayer, userId) {
         if (!userId) return null;
         try {
@@ -606,6 +616,7 @@ const UI = {
     prayers2027: [],
     pastPrayers: [],
     onboard: { count: 0, drafts: [] },
+    publicFeed: { items: [], shown: 0 },   // 비로그인 첫 화면 공개 기도 피드 (5개씩 노출)
     answerModal: null,        // 열려 있는 응답 기록 모달 상태 { prayerId, editingId, addDate }
     previewMode: false,       // __pwPreview로 띄운 QA 모드 (Firestore에 쓰지 않음)
     verseIndex: null,         // 추천 말씀 인덱스 (bible/topics_index.json, 한 번만 불러옴)
@@ -820,6 +831,89 @@ const UI = {
                 if (navLoginBtn) navLoginBtn.click();
             });
         }
+        this.loadPublicFeed();
+    },
+
+    // ---------- 공개 기도 피드 (비로그인 첫 화면 · 전체 공개 기도제목) ----------
+    // isPublicFeed == true 인 문서만 보여 주고, 작성자는 항상 '익명'으로만 표시한다.
+    // (작성자 실명·이메일·UID·userId 는 화면에 절대 노출하지 않는다)
+    async loadPublicFeed() {
+        try {
+            const items = await store.getPublicFeed();
+            this.setPublicFeed(items);
+        } catch (err) {
+            // 규칙 반영 전이거나 네트워크 문제면 섹션을 조용히 감춘다.
+            console.warn('공개 기도제목을 불러오지 못했습니다:', err);
+            const section = document.getElementById('public-feed');
+            if (section) section.classList.add('hidden');
+        }
+    },
+
+    setPublicFeed(items) {
+        const list = Array.isArray(items) ? items.slice() : [];
+        list.sort((a, b) => new Date((b && b.createdAt) || 0) - new Date((a && a.createdAt) || 0));
+        this.publicFeed = { items: list, shown: 0 };
+
+        const section = document.getElementById('public-feed');
+        const head = document.getElementById('public-feed-head');
+        const listEl = document.getElementById('public-feed-list');
+        const emptyEl = document.getElementById('public-feed-empty');
+        const moreBtn = document.getElementById('public-feed-more');
+        if (!section || !head || !listEl || !emptyEl || !moreBtn) return;
+
+        section.classList.remove('hidden');
+        listEl.innerHTML = '';
+        if (!list.length) {
+            head.classList.add('hidden');
+            listEl.classList.add('hidden');
+            emptyEl.classList.remove('hidden');
+            moreBtn.classList.add('hidden');
+            return;
+        }
+        head.classList.remove('hidden');
+        listEl.classList.remove('hidden');
+        emptyEl.classList.add('hidden');
+        listEl.onclick = (e) => {
+            const btn = e.target && e.target.closest ? e.target.closest('.public-feed-together') : null;
+            if (btn) this.onPublicFeedTogether();
+        };
+        moreBtn.onclick = () => this.showMorePublicFeed();
+        this.showMorePublicFeed();
+    },
+
+    showMorePublicFeed() {
+        const st = this.publicFeed || { items: [], shown: 0 };
+        const listEl = document.getElementById('public-feed-list');
+        const moreBtn = document.getElementById('public-feed-more');
+        if (!listEl || !moreBtn || !Array.isArray(st.items)) return;
+
+        const next = st.items.slice(st.shown, st.shown + PUBLIC_FEED_PAGE_SIZE);
+        if (!next.length) {
+            moreBtn.classList.add('hidden');
+            return;
+        }
+        listEl.insertAdjacentHTML('beforeend', next.map(p => this.createPublicFeedCard(p)).join(''));
+        st.shown += next.length;
+        moreBtn.classList.toggle('hidden', st.shown >= st.items.length);
+    },
+
+    createPublicFeedCard(p) {
+        const title = p && typeof p.title === 'string' ? escapeHtml(p.title) : '';
+        const together = getTogetherCount(p);
+        return `
+            <article class="public-feed-card">
+                <span class="public-feed-author">익명</span>
+                <h3 class="public-feed-title">${title}</h3>
+                <div class="public-feed-foot">
+                    <span class="public-feed-count">🙏 함께 기도 <strong>${together}</strong>회</span>
+                    <button type="button" class="public-feed-together">함께 기도하기</button>
+                </div>
+            </article>
+        `;
+    },
+
+    onPublicFeedTogether() {
+        this.showToast('로그인하면 함께 기도할 수 있어요 🙏', { notice: true, duration: 2600 });
     },
 
     // ---------- 2027년 첫 진입: 몇 개의 기도제목을 정했나요? ----------
@@ -1288,6 +1382,7 @@ const UI = {
         if (!currentUser) return alert('로그인이 필요한 기능입니다.');
         const isEdit = !!editData;
         const pub = isEdit && editData.isPublic === 'public';
+        const feedPublic = isEdit && editData.isPublicFeed === true;
 
         this.showModal(isEdit ? '2027년 기도제목 수정' : '2027년 기도제목 추가', `
             <form id="prayer-form-2027">
@@ -1306,6 +1401,16 @@ const UI = {
                         <option value="public" ${pub ? 'selected' : ''}>공개 (공유 링크로 기도 부탁)</option>
                     </select>
                 </div>
+                <div class="input-group pf-feed-group">
+                    <div class="pf-feed-row">
+                        <label class="pf-feed-label" for="pf-feed-public">전체 공개</label>
+                        <label class="switch" aria-label="전체 공개">
+                            <input type="checkbox" id="pf-feed-public" ${feedPublic ? 'checked' : ''}>
+                            <span class="switch-track" aria-hidden="true"></span>
+                        </label>
+                    </div>
+                    <p class="field-note pf-feed-hint">켜면 로그인 전 메인에도 익명으로 보여요</p>
+                </div>
                 <button type="submit" class="submit-btn">${isEdit ? '수정 저장' : '2027년 기도제목 등록'}</button>
             </form>
         `);
@@ -1323,12 +1428,14 @@ const UI = {
                 return;
             }
             const isPublic = document.getElementById('pf-public').value === 'public' ? 'public' : 'private';
+            const feedEl = document.getElementById('pf-feed-public');
+            const isPublicFeed = !!(feedEl && feedEl.checked);
             const submitBtn = form.querySelector('.submit-btn');
             if (submitBtn) submitBtn.disabled = true;
 
             try {
                 if (isEdit) {
-                    await store.update(editData.id, { title, isPublic });
+                    await store.update(editData.id, { title, isPublic, isPublicFeed });
                 } else {
                     const maxOrder = this.prayers2027.reduce((m, p) => {
                         const ov = getOrderValue(p);
@@ -1339,7 +1446,8 @@ const UI = {
                         type: 'annual',
                         year: TARGET_YEAR,
                         order: maxOrder + 1,
-                        isPublic
+                        isPublic,
+                        isPublicFeed
                     }, currentUser.uid);
                 }
                 this.closeModal();

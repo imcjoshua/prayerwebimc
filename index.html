@@ -112,6 +112,17 @@
                 </button>
                 <p class="intro-note">개인 기도제목은 본인 구글 계정으로만 볼 수 있게 안전하게 분리 저장됩니다.</p>
             </div>
+
+            <!-- 전체 공개한 기도제목 (비로그인 첫 화면 · 익명 · 5개 + 더보기) -->
+            <section id="public-feed" class="public-feed hidden" aria-label="공개 기도제목">
+                <div id="public-feed-head" class="public-feed-head">
+                    <h2 class="public-feed-heading">공개 기도제목</h2>
+                    <p class="public-feed-sub">전체 공개로 나눈 기도제목을 익명으로 함께 기도해요.</p>
+                </div>
+                <div id="public-feed-list" class="public-feed-list"></div>
+                <p id="public-feed-empty" class="public-feed-empty hidden">아직 전체 공개된 기도제목이 없어요.</p>
+                <button type="button" id="public-feed-more" class="public-feed-more hidden">더보기</button>
+            </section>
         </section>
     </template>
 

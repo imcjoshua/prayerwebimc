@@ -1550,6 +1550,114 @@ button.p-answer-box:hover { background: #e6fbf0; }
     word-break: keep-all;
 }
 
+/* 추천 말씀 (기도제목 작성/수정 모달) */
+.verse-reco {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: -0.35rem;
+}
+
+.verse-chip {
+    align-self: flex-start;
+    background: none;
+    border: none;
+    padding: 0.2rem 0;
+    font-family: var(--font-family);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.verse-chip:hover,
+.verse-chip:focus-visible {
+    color: var(--primary);
+}
+
+.verse-card {
+    padding: 0.85rem 0.9rem;
+    border: 1px solid #e8e0cf;
+    border-left: 4px solid var(--primary);
+    border-radius: 12px;
+    background: linear-gradient(135deg, #fbf7ee 0%, #f4f1ea 55%, #eef4fb 100%);
+    animation: verse-card-in 0.22s ease;
+}
+
+@keyframes verse-card-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+.verse-text {
+    margin: 0 0 0.55rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1.55;
+    color: #1e293b;
+    word-break: keep-all;
+}
+
+.verse-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.verse-ref {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.01em;
+}
+
+.verse-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.verse-btn {
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0.28rem 0.65rem;
+    font-family: var(--font-family);
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+.verse-btn:hover,
+.verse-btn:focus-visible {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.verse-attr {
+    margin: 0.45rem 0 0;
+    font-size: 0.6875rem;
+    color: #94a3b8;
+    word-break: keep-all;
+}
+
+.verse-hint {
+    margin: 0.2rem 0 0;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
+.verse-loading,
+.verse-error {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
 /* 응답 기록 모달 (댓글 타임라인) */
 .al-target {
     margin: 0 0 0.6rem;
@@ -1849,6 +1957,13 @@ button.p-answer-box:hover { background: #e6fbf0; }
 
 .intro-verse-ref::before {
     content: "— ";
+}
+
+.intro-verse-attr {
+    margin: 0.3rem 0 0;
+    font-size: 0.68rem;
+    color: #94a3b8;
+    word-break: keep-all;
 }
 
 .intro-features {

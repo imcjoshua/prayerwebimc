@@ -608,6 +608,9 @@ const UI = {
     onboard: { count: 0, drafts: [] },
     answerModal: null,        // 열려 있는 응답 기록 모달 상태 { prayerId, editingId, addDate }
     previewMode: false,       // __pwPreview로 띄운 QA 모드 (Firestore에 쓰지 않음)
+    verseIndex: null,         // 추천 말씀 인덱스 (bible/topics_index.json, 한 번만 불러옴)
+    _verseIndexPromise: null,
+    _verseRecoCleanup: null,  // 기도제목 모달의 추천 말씀 상태 정리용
     pendingHomeAfterLogin: false,
     _toastTimer: null,
     notify: {
@@ -1292,6 +1295,10 @@ const UI = {
                     <label for="pf-title">기도제목</label>
                     <textarea id="pf-title" name="title" rows="3" maxlength="200" placeholder="2027년에 기도할 제목을 적어 주세요" required>${isEdit ? escapeHtml(editData.title) : ''}</textarea>
                 </div>
+                <div class="verse-reco">
+                    <button type="button" id="pf-verse-chip" class="verse-chip" aria-expanded="false" aria-controls="pf-verse-card">📖 추천 말씀 보기</button>
+                    <div id="pf-verse-card" class="verse-card hidden" aria-live="polite"></div>
+                </div>
                 <div class="input-group">
                     <label for="pf-public">공개 여부</label>
                     <select id="pf-public" name="isPublic">
@@ -1306,6 +1313,7 @@ const UI = {
         const form = document.getElementById('prayer-form-2027');
         const titleEl = document.getElementById('pf-title');
         if (titleEl) titleEl.focus();
+        this.bindVerseReco(titleEl);
 
         form.onsubmit = async (e) => {
             e.preventDefault();
@@ -1343,6 +1351,120 @@ const UI = {
                 if (submitBtn) submitBtn.disabled = false;
                 alert('저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
             }
+        };
+    },
+
+    // ---------- 추천 말씀 (성경전서 개역한글판 1961) ----------
+    loadVerseIndex() {
+        if (this.verseIndex) return Promise.resolve(this.verseIndex);
+        if (!this._verseIndexPromise) {
+            this._verseIndexPromise = fetch('bible/topics_index.json?v=1')
+                .then((res) => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then((data) => {
+                    this.verseIndex = data;
+                    return data;
+                })
+                .catch((err) => {
+                    this._verseIndexPromise = null;
+                    throw err;
+                });
+        }
+        return this._verseIndexPromise;
+    },
+
+    bindVerseReco(titleEl) {
+        const chip = document.getElementById('pf-verse-chip');
+        const card = document.getElementById('pf-verse-card');
+        if (!chip || !card || !titleEl) return;
+
+        let isOpen = false;
+        let offset = 0;
+        let debounce = null;
+        let seq = 0;
+
+        const closeCard = () => {
+            isOpen = false;
+            seq += 1;
+            clearTimeout(debounce);
+            card.classList.add('hidden');
+            card.innerHTML = '';
+            chip.classList.remove('hidden');
+            chip.setAttribute('aria-expanded', 'false');
+        };
+
+        const showVerse = async (resetOffset) => {
+            if (!isOpen) return;
+            if (resetOffset) offset = 0;
+            const mySeq = ++seq;
+            try {
+                const index = await this.loadVerseIndex();
+                if (!isOpen || mySeq !== seq) return;
+                if (!window.PrayerVerse || typeof window.PrayerVerse.recommend !== 'function') {
+                    throw new Error('PrayerVerse engine not loaded');
+                }
+                const text = titleEl.value.trim();
+                const result = window.PrayerVerse.recommend(index, text, offset);
+                if (!isOpen || mySeq !== seq) return;
+                const verse = result.primary;
+                const attribution = (index.meta && index.meta.attribution) || '성경전서 개역한글판 © 대한성서공회 1961';
+                const nextHtml = result.poolSize > 1
+                    ? '<button type="button" class="verse-btn verse-btn-next">다른 말씀</button>'
+                    : '';
+                const hintHtml = text
+                    ? ''
+                    : '<p class="verse-hint">기도제목을 적으면 그 제목에 맞는 말씀을 다시 찾아 드려요.</p>';
+                card.innerHTML = ''
+                    + '<p class="verse-text">' + escapeHtml(verse.text) + '</p>'
+                    + '<div class="verse-meta">'
+                    +   '<span class="verse-ref">' + escapeHtml(verse.ref) + '</span>'
+                    +   '<span class="verse-actions">' + nextHtml
+                    +     '<button type="button" class="verse-btn verse-btn-close">접기</button>'
+                    +   '</span>'
+                    + '</div>'
+                    + '<p class="verse-attr">' + escapeHtml(attribution) + '</p>'
+                    + hintHtml;
+                offset = result.offset;
+                const nextBtn = card.querySelector('.verse-btn-next');
+                if (nextBtn) nextBtn.onclick = () => { offset = result.offset + 1; showVerse(false); };
+                const closeBtn = card.querySelector('.verse-btn-close');
+                if (closeBtn) closeBtn.onclick = closeCard;
+            } catch (err) {
+                if (!isOpen || mySeq !== seq) return;
+                console.warn('추천 말씀을 불러오지 못했습니다:', err);
+                card.innerHTML = ''
+                    + '<p class="verse-error">추천 말씀을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>'
+                    + '<div class="verse-meta"><span></span><span class="verse-actions">'
+                    +   '<button type="button" class="verse-btn verse-btn-close">접기</button>'
+                    + '</span></div>';
+                const closeBtn = card.querySelector('.verse-btn-close');
+                if (closeBtn) closeBtn.onclick = closeCard;
+            }
+        };
+
+        chip.onclick = () => {
+            if (isOpen) { closeCard(); return; }
+            isOpen = true;
+            offset = 0;
+            chip.classList.add('hidden');
+            chip.setAttribute('aria-expanded', 'true');
+            card.classList.remove('hidden');
+            card.innerHTML = '<p class="verse-loading">말씀을 준비하고 있어요…</p>';
+            showVerse(true);
+        };
+
+        titleEl.addEventListener('input', () => {
+            if (!isOpen) return;
+            clearTimeout(debounce);
+            debounce = setTimeout(() => { if (isOpen) showVerse(true); }, 300);
+        });
+
+        this._verseRecoCleanup = () => {
+            isOpen = false;
+            seq += 1;
+            clearTimeout(debounce);
         };
     },
 
@@ -2365,6 +2487,7 @@ const UI = {
         this.modal.classList.add('hidden');
         this.answerModal = null;
         this.notify.open = false;
+        if (this._verseRecoCleanup) { this._verseRecoCleanup(); this._verseRecoCleanup = null; }
     },
 
     showToast(message, opts = {}) {

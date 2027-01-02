@@ -608,10 +608,10 @@ function getUserDisplayName(user) {
     return user && typeof user.displayName === 'string' ? user.displayName.trim() : '';
 }
 
-// ---------- 홈 화면 바로가기 (PWA 설치) ----------
+// ---------- 앱 설치 (PWA 설치) ----------
 // Android Chrome 등은 beforeinstallprompt 이벤트를 건네면 버튼 클릭 때 시스템 설치 팝업(prompt())을 바로 띄우고,
 // iOS Safari·인앱 브라우저·팝업이 없는 환경은 환경에 맞는 단계 안내 모달을 보여 준다.
-const INSTALL_MODAL_TITLE = '📲 홈 화면에 바로가기';
+const INSTALL_MODAL_TITLE = '📲 앱 설치';
 const INSTALL_DEFAULT_URL = 'https://prayerwebimc.pages.dev/';
 
 // 앱 안 브라우저(카카오톡·네이버·인스타그램 등) 판별 — 기존 Utils.isInAppBrowser와 같은 기준
@@ -622,7 +622,7 @@ function isInAppUserAgent(ua) {
 }
 
 // 설치 버튼을 눌렀을 때 할 일을 가른다.
-// standalone: 이미 홈 화면 앱으로 실행 중 · prompt: 설치 팝업 가능 · ios/inapp/android/desktop: 단계 안내
+// standalone: 이미 앱으로 실행 중 · prompt: 설치 팝업 가능 · ios/inapp/android/desktop: 단계 안내
 function detectInstallKind(opts) {
     const o = opts || {};
     const ua = String(o.ua || '').toLowerCase();
@@ -648,7 +648,7 @@ const Install = {
         }
     },
 
-    // 이미 홈 화면 앱으로 열고 있으면(또는 방금 설치했으면) 버튼을 숨긴다.
+    // 이미 앱으로 열고 있으면(또는 방금 설치했으면) 버튼을 숨긴다.
     syncButton() {
         const btn = document.getElementById('btn-install');
         if (!btn) return;
@@ -666,7 +666,7 @@ const Install = {
             this.deferredPrompt = null;
             this.installed = true;
             this.syncButton();
-            try { UI.showToast('홈 화면에 추가했어요 📲'); } catch (err) { /* ignore */ }
+            try { UI.showToast('앱 설치를 마쳤어요 📲'); } catch (err) { /* ignore */ }
         });
     }
 };
@@ -743,7 +743,7 @@ const UI = {
             bellBtn.addEventListener('click', () => this.openNotifyModal());
         }
 
-        // 📲 홈 화면 바로가기 버튼 (로그인 전후 모두 보이고, 홈 화면 앱으로 열면 숨김)
+        // 📲 앱 설치 버튼 (로그인 전후 모두 보이고, 앱으로 열면 숨김)
         const installBtn = document.getElementById('btn-install');
         if (installBtn) {
             installBtn.addEventListener('click', () => this.onInstallClick());
@@ -2653,7 +2653,7 @@ const UI = {
         });
     },
 
-    // ---------- 홈 화면 바로가기 (📲 버튼 · 안내 모달) ----------
+    // ---------- 앱 설치 (📲 버튼 · 안내 모달) ----------
     // beforeinstallprompt가 잡혀 있으면(Android Chrome 등) 버튼 클릭 즉시 시스템 설치 팝업을 띄운다.
     // 없으면(iOS Safari·인앱 브라우저·팝업을 한 번 닫은 뒤 등) 환경에 맞는 단계 안내를 모달로 보여 준다.
     async onInstallClick() {
@@ -2665,7 +2665,7 @@ const UI = {
         };
         const kind = detectInstallKind(base);
         if (kind === 'standalone') {
-            this.showToast('이미 홈 화면에서 열고 있어요 📲', { notice: true });
+            this.showToast('이미 앱으로 열고 있어요 📲', { notice: true });
             return;
         }
         if (kind === 'prompt') {
@@ -2677,7 +2677,7 @@ const UI = {
                 if (choice && choice.outcome === 'accepted') {
                     Install.installed = true;
                     Install.syncButton();
-                    this.showToast('홈 화면에 추가했어요 📲');
+                    this.showToast('앱 설치를 마쳤어요 📲');
                 }
                 return;
             } catch (err) {
@@ -2696,7 +2696,7 @@ const UI = {
         if (kind === 'ios') {
             return `
                 <div class="install-guide">
-                    <p class="install-lead">아이폰·아이패드는 <strong>사파리</strong>에서 홈 화면에 추가할 수 있어요.</p>
+                    <p class="install-lead">아이폰·아이패드는 <strong>사파리</strong>에서 홈 화면에 추가해 앱처럼 설치할 수 있어요.</p>
                     <ol class="install-steps">
                         <li><span class="install-step-no">1</span><span>사파리 아래쪽 <strong>공유(□↑)</strong> 버튼을 누르세요.</span></li>
                         <li><span class="install-step-no">2</span><span>목록을 내려 <strong>홈 화면에 추가</strong>를 누르세요.</span></li>
@@ -2709,11 +2709,11 @@ const UI = {
         if (kind === 'inapp') {
             return `
                 <div class="install-guide">
-                    <p class="install-lead">지금은 앱 안 브라우저라 홈 화면에 바로 추가할 수 없어요. <strong>크롬</strong>에서 열어 주세요.</p>
+                    <p class="install-lead">지금은 앱 안 브라우저라 바로 설치할 수 없어요. <strong>크롬</strong>에서 열어 주세요.</p>
                     <ol class="install-steps">
                         <li><span class="install-step-no">1</span><span>오른쪽 위 <strong>⋮</strong>(또는 <strong>⋯</strong>) 메뉴를 누르세요.</span></li>
                         <li><span class="install-step-no">2</span><span><strong>다른 브라우저로 열기</strong> → <strong>Chrome</strong>을 선택하세요.</span></li>
-                        <li><span class="install-step-no">3</span><span>크롬에서 열린 기도노트의 <strong>📲 홈 화면</strong> 버튼을 다시 누르세요.</span></li>
+                        <li><span class="install-step-no">3</span><span>크롬에서 열린 기도노트의 <strong>📲 앱 설치</strong> 버튼을 다시 누르세요.</span></li>
                     </ol>
                     <button type="button" class="install-copy-btn" id="btn-install-copy">🔗 링크 복사</button>
                 </div>
@@ -2722,20 +2722,20 @@ const UI = {
         if (kind === 'android') {
             return `
                 <div class="install-guide">
-                    <p class="install-lead">크롬 오른쪽 위 <strong>⋮</strong> 메뉴에서 홈 화면에 추가할 수 있어요.</p>
+                    <p class="install-lead">크롬 오른쪽 위 <strong>⋮</strong> 메뉴에서 앱을 설치할 수 있어요.</p>
                     <ol class="install-steps">
                         <li><span class="install-step-no">1</span><span>크롬 오른쪽 위 <strong>⋮</strong> 메뉴를 누르세요.</span></li>
-                        <li><span class="install-step-no">2</span><span><strong>홈 화면에 추가</strong>(또는 <strong>앱 설치</strong>)를 누르세요.</span></li>
-                        <li><span class="install-step-no">3</span><span><strong>추가</strong>를 누르면 홈 화면에 <strong>기도노트</strong> 아이콘이 생겨요.</span></li>
+                        <li><span class="install-step-no">2</span><span><strong>앱 설치</strong>(또는 <strong>홈 화면에 추가</strong>)를 누르세요.</span></li>
+                        <li><span class="install-step-no">3</span><span><strong>설치</strong>를 누르면 기도노트 앱이 설치돼요.</span></li>
                     </ol>
-                    <p class="install-footnote">이미 추가했다면 홈 화면의 <strong>기도노트</strong> 아이콘으로 열어 주세요.</p>
+                    <p class="install-footnote">이미 설치했다면 설치된 <strong>기도노트</strong> 앱으로 열어 주세요.</p>
                 </div>
             `;
         }
         return `
             <div class="install-guide">
-                <p class="install-lead">크롬·엣지 주소창 오른쪽의 <strong>설치</strong> 아이콘(또는 메뉴의 <strong>앱으로 설치</strong>)을 누르면 홈 화면·바탕화면에 바로가기가 생겨요.</p>
-                <p class="install-footnote">휴대폰에서는 크롬으로 열어 <strong>📲 홈 화면</strong> 버튼을 눌러 주세요.</p>
+                <p class="install-lead">크롬·엣지 주소창 오른쪽의 <strong>설치</strong> 아이콘(또는 메뉴의 <strong>앱으로 설치</strong>)을 누르면 앱으로 설치돼요.</p>
+                <p class="install-footnote">휴대폰에서는 크롬으로 열어 <strong>📲 앱 설치</strong> 버튼을 눌러 주세요.</p>
             </div>
         `;
     },

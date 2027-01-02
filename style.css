@@ -2476,6 +2476,101 @@ button.p-answer-box:hover { background: #e6fbf0; }
     margin: 0;
 }
 
+/* ---------- 홈 화면 바로가기 (📲 버튼 · 안내 모달) ---------- */
+.nav-install {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.12rem;
+    line-height: 1.2;
+}
+
+.install-guide {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.install-lead {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--text-main);
+    word-break: keep-all;
+}
+
+.install-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.install-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.55rem 0.6rem;
+    background: var(--sub-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-main);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
+.install-step-no {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.install-steps strong,
+.install-lead strong,
+.install-footnote strong {
+    color: var(--primary);
+    font-weight: 800;
+}
+
+.install-footnote {
+    margin: 0;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+    word-break: keep-all;
+}
+
+.install-copy-btn {
+    width: 100%;
+    padding: 0.68rem 0.8rem;
+    border: none;
+    border-radius: 11px;
+    background: var(--primary);
+    color: #ffffff;
+    font-family: var(--font-family);
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
+}
+
+.install-copy-btn:hover { filter: brightness(1.07); }
+.install-copy-btn:active { transform: scale(0.98); }
+
 .hidden { display: none !important; }
 
 /* ---------- 넓은 화면 ---------- */

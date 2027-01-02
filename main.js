@@ -608,6 +608,69 @@ function getUserDisplayName(user) {
     return user && typeof user.displayName === 'string' ? user.displayName.trim() : '';
 }
 
+// ---------- 홈 화면 바로가기 (PWA 설치) ----------
+// Android Chrome 등은 beforeinstallprompt 이벤트를 건네면 버튼 클릭 때 시스템 설치 팝업(prompt())을 바로 띄우고,
+// iOS Safari·인앱 브라우저·팝업이 없는 환경은 환경에 맞는 단계 안내 모달을 보여 준다.
+const INSTALL_MODAL_TITLE = '📲 홈 화면에 바로가기';
+const INSTALL_DEFAULT_URL = 'https://prayerwebimc.pages.dev/';
+
+// 앱 안 브라우저(카카오톡·네이버·인스타그램 등) 판별 — 기존 Utils.isInAppBrowser와 같은 기준
+function isInAppUserAgent(ua) {
+    const s = String(ua || '').toLowerCase();
+    return s.indexOf('kakao') > -1 || s.indexOf('line') > -1 || s.indexOf('naver') > -1
+        || s.indexOf('facebook') > -1 || s.indexOf('instagram') > -1;
+}
+
+// 설치 버튼을 눌렀을 때 할 일을 가른다.
+// standalone: 이미 홈 화면 앱으로 실행 중 · prompt: 설치 팝업 가능 · ios/inapp/android/desktop: 단계 안내
+function detectInstallKind(opts) {
+    const o = opts || {};
+    const ua = String(o.ua || '').toLowerCase();
+    if (o.standalone) return 'standalone';
+    if (o.hasPrompt) return 'prompt';
+    if (isInAppUserAgent(ua)) return 'inapp';
+    const isIOS = /iphone|ipad|ipod/.test(ua) || (ua.indexOf('macintosh') > -1 && o.touch === true);
+    if (isIOS) return 'ios';
+    if (ua.indexOf('android') > -1) return 'android';
+    return 'desktop';
+}
+
+const Install = {
+    deferredPrompt: null,   // beforeinstallprompt 이벤트 (한 번만 prompt()를 받는다)
+    installed: false,       // appinstalled 이벤트를 받았는지
+
+    isStandalone() {
+        try {
+            if (window.navigator.standalone === true) return true;
+            return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        } catch (err) {
+            return false;
+        }
+    },
+
+    // 이미 홈 화면 앱으로 열고 있으면(또는 방금 설치했으면) 버튼을 숨긴다.
+    syncButton() {
+        const btn = document.getElementById('btn-install');
+        if (!btn) return;
+        btn.classList.toggle('hidden', this.installed || this.isStandalone());
+    },
+
+    // beforeinstallprompt는 페이지 로드 직후 한 번만 올 수 있어 스크립트가 평가될 때 바로 잡아 둔다.
+    attach() {
+        this.syncButton();
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            this.deferredPrompt = e;
+        });
+        window.addEventListener('appinstalled', () => {
+            this.deferredPrompt = null;
+            this.installed = true;
+            this.syncButton();
+            try { UI.showToast('홈 화면에 추가했어요 📲'); } catch (err) { /* ignore */ }
+        });
+    }
+};
+
 // UI 관리자
 const UI = {
     view: 'notebook',          // 'notebook' (2027년 기도노트) | 'past' (이전 기도제목)
@@ -678,6 +741,12 @@ const UI = {
         const bellBtn = document.getElementById('btn-notify');
         if (bellBtn) {
             bellBtn.addEventListener('click', () => this.openNotifyModal());
+        }
+
+        // 📲 홈 화면 바로가기 버튼 (로그인 전후 모두 보이고, 홈 화면 앱으로 열면 숨김)
+        const installBtn = document.getElementById('btn-install');
+        if (installBtn) {
+            installBtn.addEventListener('click', () => this.onInstallClick());
         }
 
         // 카드 ⋯ 메뉴: 카드 바깥을 클릭하거나 ESC를 누르면 닫힌다.
@@ -2584,6 +2653,132 @@ const UI = {
         });
     },
 
+    // ---------- 홈 화면 바로가기 (📲 버튼 · 안내 모달) ----------
+    // beforeinstallprompt가 잡혀 있으면(Android Chrome 등) 버튼 클릭 즉시 시스템 설치 팝업을 띄운다.
+    // 없으면(iOS Safari·인앱 브라우저·팝업을 한 번 닫은 뒤 등) 환경에 맞는 단계 안내를 모달로 보여 준다.
+    async onInstallClick() {
+        const base = {
+            ua: navigator.userAgent,
+            touch: (navigator.maxTouchPoints || 0) > 0,
+            standalone: Install.isStandalone(),
+            hasPrompt: !!Install.deferredPrompt
+        };
+        const kind = detectInstallKind(base);
+        if (kind === 'standalone') {
+            this.showToast('이미 홈 화면에서 열고 있어요 📲', { notice: true });
+            return;
+        }
+        if (kind === 'prompt') {
+            const promptEvent = Install.deferredPrompt;
+            Install.deferredPrompt = null;
+            try {
+                promptEvent.prompt();
+                const choice = await promptEvent.userChoice;
+                if (choice && choice.outcome === 'accepted') {
+                    Install.installed = true;
+                    Install.syncButton();
+                    this.showToast('홈 화면에 추가했어요 📲');
+                }
+                return;
+            } catch (err) {
+                console.warn('설치 팝업을 띄우지 못했습니다:', err);
+            }
+        }
+        this.openInstallGuide(detectInstallKind(Object.assign({}, base, { hasPrompt: false })));
+    },
+
+    openInstallGuide(kind) {
+        this.showModal(INSTALL_MODAL_TITLE, this.buildInstallGuideHtml(kind));
+        this.bindInstallGuide();
+    },
+
+    buildInstallGuideHtml(kind) {
+        if (kind === 'ios') {
+            return `
+                <div class="install-guide">
+                    <p class="install-lead">아이폰·아이패드는 <strong>사파리</strong>에서 홈 화면에 추가할 수 있어요.</p>
+                    <ol class="install-steps">
+                        <li><span class="install-step-no">1</span><span>사파리 아래쪽 <strong>공유(□↑)</strong> 버튼을 누르세요.</span></li>
+                        <li><span class="install-step-no">2</span><span>목록을 내려 <strong>홈 화면에 추가</strong>를 누르세요.</span></li>
+                        <li><span class="install-step-no">3</span><span>오른쪽 위 <strong>추가</strong>를 누르면 홈 화면에 <strong>기도노트</strong> 아이콘이 생겨요.</span></li>
+                    </ol>
+                    <p class="install-footnote">홈 화면 아이콘으로 열면 주소창 없이 앱처럼 열려요.</p>
+                </div>
+            `;
+        }
+        if (kind === 'inapp') {
+            return `
+                <div class="install-guide">
+                    <p class="install-lead">지금은 앱 안 브라우저라 홈 화면에 바로 추가할 수 없어요. <strong>크롬</strong>에서 열어 주세요.</p>
+                    <ol class="install-steps">
+                        <li><span class="install-step-no">1</span><span>오른쪽 위 <strong>⋮</strong>(또는 <strong>⋯</strong>) 메뉴를 누르세요.</span></li>
+                        <li><span class="install-step-no">2</span><span><strong>다른 브라우저로 열기</strong> → <strong>Chrome</strong>을 선택하세요.</span></li>
+                        <li><span class="install-step-no">3</span><span>크롬에서 열린 기도노트의 <strong>📲 홈 화면</strong> 버튼을 다시 누르세요.</span></li>
+                    </ol>
+                    <button type="button" class="install-copy-btn" id="btn-install-copy">🔗 링크 복사</button>
+                </div>
+            `;
+        }
+        if (kind === 'android') {
+            return `
+                <div class="install-guide">
+                    <p class="install-lead">크롬 오른쪽 위 <strong>⋮</strong> 메뉴에서 홈 화면에 추가할 수 있어요.</p>
+                    <ol class="install-steps">
+                        <li><span class="install-step-no">1</span><span>크롬 오른쪽 위 <strong>⋮</strong> 메뉴를 누르세요.</span></li>
+                        <li><span class="install-step-no">2</span><span><strong>홈 화면에 추가</strong>(또는 <strong>앱 설치</strong>)를 누르세요.</span></li>
+                        <li><span class="install-step-no">3</span><span><strong>추가</strong>를 누르면 홈 화면에 <strong>기도노트</strong> 아이콘이 생겨요.</span></li>
+                    </ol>
+                    <p class="install-footnote">이미 추가했다면 홈 화면의 <strong>기도노트</strong> 아이콘으로 열어 주세요.</p>
+                </div>
+            `;
+        }
+        return `
+            <div class="install-guide">
+                <p class="install-lead">크롬·엣지 주소창 오른쪽의 <strong>설치</strong> 아이콘(또는 메뉴의 <strong>앱으로 설치</strong>)을 누르면 홈 화면·바탕화면에 바로가기가 생겨요.</p>
+                <p class="install-footnote">휴대폰에서는 크롬으로 열어 <strong>📲 홈 화면</strong> 버튼을 눌러 주세요.</p>
+            </div>
+        `;
+    },
+
+    bindInstallGuide() {
+        const copyBtn = document.getElementById('btn-install-copy');
+        if (copyBtn) copyBtn.onclick = () => this.copyInstallLink();
+    },
+
+    async copyInstallLink() {
+        let url = INSTALL_DEFAULT_URL;
+        try {
+            if (window.location && window.location.origin && window.location.origin.indexOf('http') === 0) {
+                url = window.location.origin + '/';
+            }
+        } catch (err) { /* 기본 주소 사용 */ }
+        let ok = false;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(url);
+                ok = true;
+            }
+        } catch (err) { ok = false; }
+        if (!ok) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.top = '-1000px';
+                document.body.appendChild(ta);
+                ta.select();
+                ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+            } catch (err) { ok = false; }
+        }
+        if (ok) {
+            this.showToast('링크를 복사했어요. Chrome에 붙여 넣어 열어 주세요', { notice: true, duration: 3200 });
+        } else {
+            this.showToast(`주소 복사가 안 되면 직접 입력해 주세요: ${url}`, { notice: true, duration: 3600 });
+        }
+    },
+
     // ---------- 모달 · 토스트 ----------
     showModal(title, content) {
         document.getElementById('modal-title').innerText = title;
@@ -2863,5 +3058,6 @@ function registerPushServiceWorker() {
 // 인앱 브라우저 체크 실행
 if (!Utils.checkExternalBrowser()) {
     UI.init();
+    Install.attach();
     registerPushServiceWorker();
 }

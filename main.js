@@ -2773,7 +2773,7 @@ const UI = {
             } catch (err) { ok = false; }
         }
         if (ok) {
-            this.showToast('링크를 복사했어요. Chrome에 붙여 넣어 열어 주세요');
+            this.showToast('링크를 복사했어요. Chrome에 붙여 넣어 열어 주세요', { notice: true, duration: 3200 });
         } else {
             this.showToast(`주소 복사가 안 되면 직접 입력해 주세요: ${url}`, { notice: true, duration: 3600 });
         }
